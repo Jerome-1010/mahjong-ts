@@ -23,7 +23,7 @@ Deno の雛形から、Node + TypeScript で一から作り直した最初の版
 
 ### ボットと道具
 
-- ボット（`basic` / `standard` / `strong`）: 向聴数と受け入れで打牌、立直への守備、役が見込める鳴き。strong は残り枚数と先読みで打牌（`visibleCounts` で見えている牌を数える）
+- ボット（`basic` / `standard` / `strong`）: 向聴数と受け入れで打牌、立直への守備、役が見込める鳴き。strong は残り枚数と先読みで打牌し、手の高さと危険度で押し引きする（`visibleCounts` で見えている牌を数える）
 - コマンドライン: `score`・`shanten`・`play`（観戦）・`game`（ボット3人と対局）
 - そのまま動かせるサンプル（`examples/`）と、ブラウザで試せるページ（`playground/`）
 - 日本語の表示（`formatScore` / `formatShanten` / `formatRoundResult`）

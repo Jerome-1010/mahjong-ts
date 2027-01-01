@@ -206,7 +206,9 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 | `Round`                                               | 1局の進行（合法手の一覧、鳴き、槓、立直、精算、牌譜） |
 | `Game` / `isGameOver`                                 | 半荘・東風戦の進行と終局判定                          |
 | `settleWin` / `settleExhaustiveDraw` / `finalScores`  | 精算と最終スコア                                      |
-| `botStep` / `playRoundWithBots`                       | 簡単なボット                                          |
+| `botStep` / `playRoundWithBots`                       | ボット（`level`: basic / standard / strong）          |
+| `dangerMap` / `visibleCounts`                         | ボットが使う危険度と、見えている牌の枚数              |
+| `seatsOf` / `seatWindOf` / `nextRound`                | 人数（3人・4人）に応じた席・自風・次の局              |
 | `formatScore` / `formatShanten` / `formatRoundResult` | 結果を日本語の文字列にする                            |
 | `resolveRules` / `DEFAULT_RULES`                      | ルール設定                                            |
 

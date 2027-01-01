@@ -130,3 +130,19 @@ describe("見えている牌の数え方", () => {
     throw new Error("北を抜いた局が見つかりませんでした");
   });
 });
+
+describe("strong の押し引き", () => {
+  it("押し引きあり・なしのどちらでも最後まで打て、打牌が変わる局がある", () => {
+    let differs = 0;
+    for (let seed = 500; seed < 530; seed++) {
+      const a = new Round({ seed });
+      const b = new Round({ seed });
+      playRoundWithBots(a, { level: "strong" });
+      playRoundWithBots(b, { level: "strong", pushFold: false });
+      expect(a.phase).toBe("ended");
+      expect(b.phase).toBe("ended");
+      if (JSON.stringify(a.actions) !== JSON.stringify(b.actions)) differs++;
+    }
+    expect(differs).toBeGreaterThan(0);
+  });
+});

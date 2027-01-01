@@ -7,8 +7,8 @@
  * - 鳴きは、役牌のポンと、向聴数が進んで役（役牌・断幺九）が見込める場合のポン・チー
  *   （level: "basic" では役牌のポンだけ）
  * - 打牌は向聴数が最も小さく、受け入れ枚数が最も多い牌を選ぶ
- *   （level: "strong" では見えている牌を除いた残り枚数で数え、一向聴では聴牌後の待ちまで先読みする。
- *   東風戦1500回の対戦で、standard の平均順位2.549に対して2.451）
+ *   （level: "strong" では見えている牌を除いた残り枚数で数え、一向聴では聴牌後の待ちまで先読みする）
+ * - strong は押し引きもする（pushFold）。強さの計測結果は docs/QUESTIONS.md の44番
  * - 他家が立直していて自分が聴牌していなければ、現物・筋・字牌など安全な牌から切る（簡単なベタオリ）
  */
 
@@ -37,6 +37,12 @@ export interface BotOptions {
    * 一向聴では聴牌したときの待ちの広さまで先読みして打牌を選ぶ（その分遅い）。
    */
   readonly level?: "basic" | "standard" | "strong";
+  /**
+   * strong の押し引き。既定: true。一向聴でも手が高く（ドラなど2翻以上が見込め）山が多く残っていれば、
+   * 安全寄りの牌で押す。聴牌で手が高ければ、待ちが狭くても押す。副露3つ以上の相手も警戒する。
+   * false なら standard と同じく、聴牌していなければ降りる。
+   */
+  readonly pushFold?: boolean;
 }
 
 /** 席ごとに方針を変えたい場合は関数で渡す。 */
@@ -53,7 +59,7 @@ export function botStep(round: Round, config: BotConfig = {}): void {
       round.draw();
       return;
     case "discard":
-      botDiscardPhase(round, optionsFor(config, round.currentSeat).level ?? "standard");
+      botDiscardPhase(round, optionsFor(config, round.currentSeat));
       return;
     case "afterDiscard":
     case "afterKakan":
@@ -76,7 +82,9 @@ export function playRoundWithBots(
   for (let i = 0; i < limit && round.phase !== "ended"; i++) botStep(round, options);
 }
 
-function botDiscardPhase(round: Round, level: NonNullable<BotOptions["level"]>): void {
+function botDiscardPhase(round: Round, botOptions: BotOptions): void {
+  const level = botOptions.level ?? "standard";
+  const pushFold = level === "strong" && botOptions.pushFold !== false;
   if (round.canTsumo()) {
     round.tsumo();
     return;
@@ -103,22 +111,30 @@ function botDiscardPhase(round: Round, level: NonNullable<BotOptions["level"]>):
   let options = analyzeDiscards(hand).filter((o) => legal.some((t) => t.kind === o.discard));
   if (level === "strong") options = rankStrong(round, seat, hand, options);
   let best = options[0];
-  // 他家の立直に対して、聴牌していなければ安全な牌を切る
-  const threats = seatsOf(round.playerCount).filter(
-    (s) => s !== seat && round.playerView(s).riichi,
-  );
-  if (
-    threats.length > 0 &&
-    best &&
-    (best.shanten >= 1 || weakTenpaiFold(round, seat, best, level))
-  ) {
+  // 他家の立直（strong の押し引きでは副露3つ以上の相手も）に対して、降りるなら安全な牌を切る
+  const threats = seatsOf(round.playerCount).filter((s) => {
+    if (s === seat) return false;
+    const v = round.playerView(s);
+    return v.riichi || (pushFold && v.melds.length >= 3);
+  });
+  if (threats.length > 0 && best) {
     const danger = dangerMap(round, seat, threats);
     const order = new Map(options.map((o, i) => [o.discard, i]));
-    best = [...options].sort(
-      (a, b) =>
-        (danger[a.discard] ?? 0) - (danger[b.discard] ?? 0) ||
-        (order.get(a.discard) ?? 0) - (order.get(b.discard) ?? 0),
-    )[0];
+    const safest = (list: readonly DiscardOption[]) =>
+      [...list].sort(
+        (a, b) =>
+          (danger[a.discard] ?? 0) - (danger[b.discard] ?? 0) ||
+          (order.get(a.discard) ?? 0) - (order.get(b.discard) ?? 0),
+      )[0];
+    const decision = pushFold
+      ? pushOrFold(round, seat, hand, best, options, danger)
+      : best.shanten >= 1 || weakTenpaiFold(round, seat, best, level)
+        ? "fold"
+        : "push";
+    if (decision === "fold") best = safest(options);
+    else if (decision === "pushSafely") {
+      best = safest(options.filter((o) => o.shanten === best?.shanten)) ?? best;
+    }
   }
   const tile =
     legal.find((t) => t.kind === best?.discard && !t.red) ??
@@ -317,6 +333,51 @@ function weakTenpaiFold(
     (s) => s !== seat && round.playerView(s).riichi,
   );
   return (dangerMap(round, seat, threats)[best.discard] ?? 0) >= 6;
+}
+
+/** 手の高さの目安（ドラ・赤ドラ・役牌の刻子と対子、親）。翻数のおおよその見込み。 */
+function handValue(round: Round, seat: Seat, hand: Hand): number {
+  const tiles = [...hand.concealed, ...hand.melds.flatMap((m) => m.tiles)];
+  const doraKinds = round.doraIndicators.map((t) => doraFromIndicator(t.kind, round.playerCount));
+  let value = 0;
+  for (const t of tiles) {
+    value += doraKinds.filter((d) => d === t.kind).length;
+    if (t.red) value++;
+  }
+  value += round.playerView(seat).kita;
+  const counts = toCounts(tiles);
+  for (let k = 0; k < TILE_KIND_COUNT; k++) {
+    if ((counts[k] ?? 0) >= 2 && isYakuhai(round, seat, k)) value++;
+  }
+  if (seat === round.dealer) value++;
+  return value;
+}
+
+/**
+ * strong の押し引き。
+ * - 聴牌: 手が高ければ押す。安くて待ちが狭く、押す牌が危険なら降りる
+ * - 一向聴: 手が高く、山が多く残り、安全寄りの牌で向聴数を保てるなら押す（安全寄りの牌を選ぶ）
+ * - それ以外: 降りる
+ */
+function pushOrFold(
+  round: Round,
+  seat: Seat,
+  hand: Hand,
+  best: DiscardOption,
+  options: readonly DiscardOption[],
+  danger: readonly number[],
+): "push" | "pushSafely" | "fold" {
+  const value = handValue(round, seat, hand);
+  if (best.shanten === 0) {
+    if (value >= 3) return "push";
+    return weakTenpaiFold(round, seat, best, "strong") ? "fold" : "push";
+  }
+  if (best.shanten === 1 && value >= 2 && round.remainingTiles >= 24) {
+    const keep = options.filter((o) => o.shanten === 1);
+    const minDanger = Math.min(...keep.map((o) => danger[o.discard] ?? 0));
+    if (minDanger <= 3) return "pushSafely";
+  }
+  return "fold";
 }
 
 /** 一向聴の手で、受け入れの牌を引いて最善の打牌をしたときの待ちの残り枚数の期待値（の和）。 */
