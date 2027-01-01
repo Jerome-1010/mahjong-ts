@@ -85,7 +85,7 @@ node dist/bin.js game --tonpuu
 
 ### ブラウザで試す
 
-[`playground/index.html`](playground/index.html) は手牌を入力して点数と向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
+[`playground/index.html`](playground/index.html) は手牌を入力（牌のボタンをクリックしてもよい）して、役・符の内訳と点数、向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
 
 ```sh
 npm run build
