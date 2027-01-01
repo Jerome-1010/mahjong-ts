@@ -145,6 +145,22 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 
 設定できる項目と既定値は [`src/rules.ts`](src/rules.ts) の `RuleConfig` を参照してください。
 
+## 主な関数とクラス
+
+| 名前                                                  | 内容                                                  |
+| ----------------------------------------------------- | ----------------------------------------------------- |
+| `parseHand` / `parseTiles` / `parseTile`              | 表記から手牌・牌を作る                                |
+| `calculateScore`                                      | 和了した手牌の役・符・翻・点数・支払い                |
+| `calculateShanten` / `getWaits` / `analyzeDiscards`   | 向聴数・待ち・打牌候補                                |
+| `checkFuriten`                                        | フリテンの判定                                        |
+| `basePoints` / `calculatePayment`                     | 翻・符から点数を求める                                |
+| `Round`                                               | 1局の進行（合法手の一覧、鳴き、槓、立直、精算、牌譜） |
+| `Game` / `isGameOver`                                 | 半荘・東風戦の進行と終局判定                          |
+| `settleWin` / `settleExhaustiveDraw` / `finalScores`  | 精算と最終スコア                                      |
+| `botStep` / `playRoundWithBots`                       | 簡単なボット                                          |
+| `formatScore` / `formatShanten` / `formatRoundResult` | 結果を日本語の文字列にする                            |
+| `resolveRules` / `DEFAULT_RULES`                      | ルール設定                                            |
+
 ## 牌の表記
 
 | 表記           | 意味                                                  |

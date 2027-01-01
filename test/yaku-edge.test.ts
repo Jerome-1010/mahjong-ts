@@ -161,3 +161,12 @@ describe("状況役の組み合わせ", () => {
     expect(yakuIds(r)).toEqual(["rinshan"]);
   });
 });
+
+describe("大きな符", () => {
+  it("幺九牌の暗槓2つと単騎待ちで100符", () => {
+    const r = win("(1111m) (9999p) 234s567s5z", "5z", { riichi: true });
+    // 副底20 + 門前ロン10 + 暗槓32×2 + 単騎2 + 三元牌の雀頭2 = 98 → 100符
+    expect(r.fu).toBe(100);
+    expect(r.payment.ron).toBe(3200);
+  });
+});
