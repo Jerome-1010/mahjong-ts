@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EAST, SOUTH } from "../src/index.js";
+import { basePoints, DEFAULT_RULES, EAST, SOUTH } from "../src/index.js";
 import { calc, win, yakuIds } from "./helpers.js";
 
 describe("役の細かい条件", () => {
@@ -256,5 +256,30 @@ describe("役と符の見直しで確かめた例", () => {
   it("二盃口と平和は複合する", () => {
     const r = win("22334455m66p778p", "8p", { riichi: true });
     expect(yakuIds(r)).toEqual(["pinfu", "riichi", "ryanpeikou", "tanyao"]);
+  });
+});
+
+describe("ミューテーションテストで見つかった抜けを埋める", () => {
+  it("三元牌の雀頭は2符で、平和にならない", () => {
+    const r = win("234m456p789s67m55z", "5m", { riichi: true });
+    expect(yakuIds(r)).toEqual(["riichi"]);
+    expect(r.fu).toBe(40);
+  });
+
+  it("10翻は倍満、11翻から三倍満", () => {
+    expect(basePoints(10, 30, 0, DEFAULT_RULES).limit).toBe("baiman");
+    expect(basePoints(11, 30, 0, DEFAULT_RULES).limit).toBe("sanbaiman");
+    expect(basePoints(12, 30, 0, DEFAULT_RULES).limit).toBe("sanbaiman");
+  });
+
+  it("緑一色に發を必要とする設定では、發なしは役満にならない", () => {
+    expect(yakuIds(win("2233446668882s", "2s"))).toEqual(["ryuuiisou"]);
+    const r = win("2233446668882s", "2s", {}, { ryuuiisouRequiresHatsu: true });
+    expect(r.yakuman).toBe(0);
+  });
+
+  it("風牌の刻子3つでも雀頭が風牌でなければ小四喜ではない", () => {
+    const r = win("111z222z333z123m5p", "5p");
+    expect(r.yakuman).toBe(0);
   });
 });

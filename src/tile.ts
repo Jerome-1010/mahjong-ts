@@ -249,9 +249,8 @@ export function countsToKinds(counts: readonly number[]): TileKind[] {
  * 数牌は次の数字（9の次は1）、風牌は 東→南→西→北→東、三元牌は 白→發→中→白。
  */
 export function doraFromIndicator(indicator: TileKind, players: 3 | 4 = 4): TileKind {
-  // 三人麻雀では萬子の2〜8を抜くので、1萬の次は9萬、9萬の次は1萬
+  // 三人麻雀では萬子の2〜8を抜くので、1萬の次は9萬（9萬の次は4人と同じく1萬）
   if (players === 3 && indicator === 0) return 8;
-  if (players === 3 && indicator === 8) return 0;
   if (isNumber(indicator)) {
     const base = indicator - (indicator % 9);
     return base + (((indicator % 9) + 1) % 9);
