@@ -4,6 +4,7 @@ export * from "./context.js";
 export * from "./dora.js";
 export * from "./errors.js";
 export * from "./fu.js";
+export * from "./furiten.js";
 export * from "./hand.js";
 export * from "./interpret.js";
 export * from "./rules.js";
