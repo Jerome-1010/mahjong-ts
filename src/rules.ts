@@ -1,0 +1,99 @@
+/**
+ * ルールの設定。
+ *
+ * リーチ麻雀には地域や団体ごとに細かな違いがある。既定値は現在オンライン対局で
+ * 一般的な「赤あり・喰いタンあり・後付けあり」のルールに合わせている。
+ * 各既定値を選んだ理由と迷った点は docs/QUESTIONS.md を参照。
+ */
+
+export interface RuleConfig {
+  /** 喰いタン（副露した断幺九）を認めるか。既定: true */
+  readonly kuitan: boolean;
+  /** 赤ドラの枚数（各種類の5）。既定: 萬子1・筒子1・索子1 */
+  readonly redFives: { readonly m: number; readonly p: number; readonly s: number };
+  /** 切り上げ満貫（4翻30符・3翻60符を満貫にする）。既定: false */
+  readonly kiriageMangan: boolean;
+  /** 数え役満（13翻以上を役満にする）。false なら三倍満止まり。既定: true */
+  readonly kazoeYakuman: boolean;
+  /** 複数の役満の複合（ダブル役満など）を認めるか。既定: true */
+  readonly multipleYakuman: boolean;
+  /** ダブル役満として扱う役満。false ならその役は通常の役満（1倍）。 */
+  readonly doubleYakuman: {
+    /** 国士無双十三面待ち。既定: true */
+    readonly kokushi13: boolean;
+    /** 四暗刻単騎待ち。既定: true */
+    readonly suuankouTanki: boolean;
+    /** 純正九蓮宝燈。既定: true */
+    readonly junseiChuuren: boolean;
+    /** 大四喜。既定: true */
+    readonly daisuushii: boolean;
+  };
+  /** 連風牌（場風と自風が同じ風）の雀頭の符。既定: 4（2符とするルールもある） */
+  readonly doubleWindPairFu: 2 | 4;
+  /** ツモ平和を認めるか（認める場合は20符）。既定: true */
+  readonly pinfuTsumo: boolean;
+  /** 人和の扱い。既定: "none"（採用しない） */
+  readonly renhou: "none" | "mangan" | "yakuman";
+  /** 緑一色に發が必要か。既定: false（發なしでも成立） */
+  readonly ryuuiisouRequiresHatsu: boolean;
+  /** 1本場あたりの加算点（ロンの場合の合計）。既定: 300 */
+  readonly honbaPoints: number;
+  /** 槓ドラ・槓裏を採用するか。既定: true */
+  readonly kanDora: boolean;
+  /** 裏ドラを採用するか。既定: true */
+  readonly uraDora: boolean;
+  /** 一発を採用するか。既定: true */
+  readonly ippatsu: boolean;
+  /** 流し満貫を採用するか。既定: true */
+  readonly nagashiMangan: boolean;
+  /** 流局時のノーテン罰符の合計点。既定: 3000 */
+  readonly notenPenaltyTotal: number;
+  /** 途中流局（九種九牌・四風連打・四槓散了・四家立直）を採用するか。既定: true */
+  readonly abortiveDraws: boolean;
+  /** トリプルロン（三家和）を流局にするか。既定: false（3人とも和了） */
+  readonly sanchahouIsDraw: boolean;
+  /** ダブロン（頭ハネではなく2人とも和了）を認めるか。既定: true */
+  readonly allowMultipleRon: boolean;
+}
+
+export const DEFAULT_RULES: RuleConfig = {
+  kuitan: true,
+  redFives: { m: 1, p: 1, s: 1 },
+  kiriageMangan: false,
+  kazoeYakuman: true,
+  multipleYakuman: true,
+  doubleYakuman: {
+    kokushi13: true,
+    suuankouTanki: true,
+    junseiChuuren: true,
+    daisuushii: true,
+  },
+  doubleWindPairFu: 4,
+  pinfuTsumo: true,
+  renhou: "none",
+  ryuuiisouRequiresHatsu: false,
+  honbaPoints: 300,
+  kanDora: true,
+  uraDora: true,
+  ippatsu: true,
+  nagashiMangan: true,
+  notenPenaltyTotal: 3000,
+  abortiveDraws: true,
+  sanchahouIsDraw: false,
+  allowMultipleRon: true,
+};
+
+/** 一部だけ指定した設定を既定値と合わせる。 */
+export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman">> & {
+  readonly redFives?: Partial<RuleConfig["redFives"]>;
+  readonly doubleYakuman?: Partial<RuleConfig["doubleYakuman"]>;
+};
+
+export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
+  return {
+    ...DEFAULT_RULES,
+    ...overrides,
+    redFives: { ...DEFAULT_RULES.redFives, ...overrides.redFives },
+    doubleYakuman: { ...DEFAULT_RULES.doubleYakuman, ...overrides.doubleYakuman },
+  };
+}

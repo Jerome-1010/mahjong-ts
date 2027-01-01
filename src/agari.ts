@@ -185,7 +185,7 @@ export function findAgariForms(hand: Hand): AgariForm[] {
       });
     }
     if (isKokushi(counts)) {
-      forms.push({ form: "kokushi", pair: counts.findIndex((c) => c === 2) });
+      forms.push({ form: "kokushi", pair: counts.indexOf(2) });
     }
   }
   return forms;

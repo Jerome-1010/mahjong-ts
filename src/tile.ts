@@ -47,9 +47,7 @@ export const WINDS: readonly Wind[] = [EAST, SOUTH, WEST, NORTH];
 export const DRAGONS: readonly TileKind[] = [HAKU, HATSU, CHUN];
 
 /** 幺九牌（一九字牌）の種類一覧。国士無双の13種。 */
-export const YAOCHU_KINDS: readonly TileKind[] = [
-  0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33,
-];
+export const YAOCHU_KINDS: readonly TileKind[] = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
 
 const SUITS: readonly Suit[] = ["m", "p", "s", "z"];
 
@@ -238,7 +236,7 @@ export function countsToKinds(counts: readonly number[]): TileKind[] {
 export function doraFromIndicator(indicator: TileKind): TileKind {
   if (isNumber(indicator)) {
     const base = indicator - (indicator % 9);
-    return base + ((indicator % 9) + 1) % 9;
+    return base + (((indicator % 9) + 1) % 9);
   }
   if (isWind(indicator)) {
     return EAST + ((indicator - EAST + 1) % 4);

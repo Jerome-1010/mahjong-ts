@@ -1,0 +1,232 @@
+/**
+ * 和了した手牌の役・符・翻・点数をまとめて計算する。
+ */
+
+import { type AgariForm, findAgariForms } from "./agari.js";
+import type { WinContext } from "./context.js";
+import { countDora, countRedFives } from "./dora.js";
+import { MahjongError } from "./errors.js";
+import { calculateFu, type FuItem } from "./fu.js";
+import {
+  addTile,
+  allTiles,
+  effectiveTileCount,
+  type Hand,
+  handToString,
+  isKan,
+  isMenzen,
+} from "./hand.js";
+import { interpretForm, type WaitType } from "./interpret.js";
+import { type RuleConfig, type RuleOverrides, resolveRules } from "./rules.js";
+import {
+  basePoints,
+  calculatePayment,
+  LIMIT_NAMES,
+  type LimitName,
+  type Payment,
+} from "./score.js";
+import { EAST, suitOf, TILE_KIND_COUNT, tileToString, toCounts } from "./tile.js";
+import { detectYaku, totalHan, totalYakuman, type Yaku } from "./yaku.js";
+
+export interface DoraCount {
+  readonly dora: number;
+  readonly uraDora: number;
+  readonly redFives: number;
+}
+
+export interface ScoreResult {
+  readonly ok: true;
+  /** 成立した役（ドラは含まない）。 */
+  readonly yaku: readonly Yaku[];
+  readonly dora: DoraCount;
+  /** 翻数（ドラを含む）。役満の場合は 0。 */
+  readonly han: number;
+  /** 符（切り上げ後）。役満でも参考値として計算する。 */
+  readonly fu: number;
+  readonly fuItems: readonly FuItem[];
+  /** 役満の倍数（数え役満を含む。役満でなければ 0）。 */
+  readonly yakuman: number;
+  readonly limit: LimitName;
+  /** 満貫・跳満などの名前（該当なしなら空文字）。 */
+  readonly limitName: string;
+  readonly payment: Payment;
+  /** 採用した和了形と待ち。 */
+  readonly form: AgariForm;
+  readonly wait: WaitType;
+  /** 表示用の要約（例: "30符4翻 7700"）。 */
+  readonly summary: string;
+}
+
+export interface ScoreFailure {
+  readonly ok: false;
+  /** not-agari: 和了形でない / no-yaku: 役がない */
+  readonly reason: "not-agari" | "no-yaku";
+  readonly message: string;
+}
+
+export type ScoreOutcome = ScoreResult | ScoreFailure;
+
+/**
+ * 手牌の枚数・赤ドラの枚数などが正しいか確かめ、不正なら例外を投げる。
+ * @param hand 和了時の手牌（14枚相当）
+ */
+export function validateHand(hand: Hand, rules: RuleConfig): void {
+  const tiles = allTiles(hand);
+  const counts = toCounts(tiles);
+  for (let k = 0; k < TILE_KIND_COUNT; k++) {
+    if ((counts[k] ?? 0) > 4) {
+      throw new MahjongError(`同じ牌が5枚以上あります: ${handToString(hand)}`);
+    }
+  }
+  const reds = { m: 0, p: 0, s: 0 };
+  for (const t of tiles) {
+    if (!t.red) continue;
+    const s = suitOf(t.kind) as "m" | "p" | "s";
+    reds[s]++;
+  }
+  for (const s of ["m", "p", "s"] as const) {
+    if (reds[s] > rules.redFives[s]) {
+      throw new MahjongError(`赤5${s}の枚数がルールの上限（${rules.redFives[s]}枚）を超えています`);
+    }
+  }
+  if (hand.melds.length > 4) throw new MahjongError("副露は4つまでです");
+}
+
+function validateContext(hand: Hand, ctx: WinContext): void {
+  const riichi = ctx.riichi || ctx.doubleRiichi;
+  if (riichi && !isMenzen(hand)) throw new MahjongError("副露していると立直できません");
+  if (ctx.ippatsu && !riichi) throw new MahjongError("一発は立直しているときだけ成立します");
+  if (ctx.rinshan && !ctx.tsumo) throw new MahjongError("嶺上開花はツモ和了だけです");
+  if (ctx.rinshan && !hand.melds.some(isKan)) throw new MahjongError("嶺上開花には槓が必要です");
+  if (ctx.chankan && ctx.tsumo) throw new MahjongError("槍槓はロン和了だけです");
+  if (ctx.rinshan && ctx.lastTile) throw new MahjongError("嶺上牌は海底牌になりません");
+  if (ctx.chankan && ctx.lastTile) throw new MahjongError("槍槓と河底撈魚は同時に成立しません");
+  if ((ctx.honba ?? 0) < 0 || (ctx.riichiSticks ?? 0) < 0) {
+    throw new MahjongError("本場数と供託本数は0以上です");
+  }
+}
+
+/**
+ * 和了時の手牌を14枚相当に揃える。
+ * 13枚相当なら和了牌を加え、14枚相当なら和了牌が含まれているか確かめる。
+ */
+export function completeHand(hand: Hand, ctx: WinContext): Hand {
+  const n = effectiveTileCount(hand);
+  if (n === 13) return addTile(hand, ctx.winTile);
+  if (n === 14) {
+    if (!hand.concealed.some((t) => t.kind === ctx.winTile.kind)) {
+      throw new MahjongError(`手牌に和了牌 ${tileToString(ctx.winTile)} がありません`);
+    }
+    return hand;
+  }
+  throw new MahjongError(`手牌の枚数が不正です（槓を3枚と数えて${n}枚）`);
+}
+
+/**
+ * 和了した手牌の点数を計算する。
+ *
+ * @param hand 手牌。和了牌を含まない13枚相当でも、含む14枚相当でもよい。
+ * @param ctx 和了時の状況
+ * @param rules ルール（一部だけ指定すれば残りは既定値）
+ */
+export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverrides): ScoreOutcome {
+  const config = resolveRules(rules);
+  const full = completeHand(hand, ctx);
+  validateHand(full, config);
+  validateContext(full, ctx);
+
+  const forms = findAgariForms(full);
+  if (forms.length === 0) {
+    return {
+      ok: false,
+      reason: "not-agari",
+      message: `和了形ではありません: ${handToString(full)}`,
+    };
+  }
+
+  const menzen = isMenzen(full);
+  const dealer = ctx.seatWind === EAST;
+  const tiles = allTiles(full);
+  const kanDora = config.kanDora;
+  const indicators = kanDora ? (ctx.doraIndicators ?? []) : (ctx.doraIndicators ?? []).slice(0, 1);
+  const uraIndicators = kanDora
+    ? (ctx.uraDoraIndicators ?? [])
+    : (ctx.uraDoraIndicators ?? []).slice(0, 1);
+  const riichi = ctx.riichi || ctx.doubleRiichi;
+  const dora: DoraCount = {
+    dora: countDora(tiles, indicators),
+    uraDora: riichi && config.uraDora ? countDora(tiles, uraIndicators) : 0,
+    redFives: countRedFives(tiles),
+  };
+  const doraHan = dora.dora + dora.uraDora + dora.redFives;
+
+  let best: ScoreResult | null = null;
+  for (const form of forms) {
+    for (const interp of interpretForm(form, ctx.winTile.kind, ctx.tsumo)) {
+      const yakuList = detectYaku(interp, full, ctx, config);
+      if (yakuList.length === 0) continue;
+      const yakumanCount = totalYakuman(yakuList);
+      const fuResult = calculateFu(interp, menzen, ctx, config, yakuList);
+      const han = yakumanCount > 0 ? 0 : totalHan(yakuList) + doraHan;
+      const bp = basePoints(han, fuResult.fu, yakumanCount, config);
+      const payment = calculatePayment(
+        bp.base,
+        { dealer, tsumo: ctx.tsumo, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
+        config,
+      );
+      const result: ScoreResult = {
+        ok: true,
+        yaku: yakuList,
+        dora: yakumanCount > 0 ? { dora: 0, uraDora: 0, redFives: 0 } : dora,
+        han,
+        fu: fuResult.fu,
+        fuItems: fuResult.items,
+        yakuman: bp.yakumanMultiplier,
+        limit: bp.limit,
+        limitName: limitLabel(bp.limit, bp.yakumanMultiplier),
+        payment,
+        form: interp.form,
+        wait: interp.wait,
+        summary: summarize(han, fuResult.fu, bp.limit, bp.yakumanMultiplier, payment),
+      };
+      if (best === null || isBetter(result, best)) best = result;
+    }
+  }
+  if (best === null) {
+    return {
+      ok: false,
+      reason: "no-yaku",
+      message: "役がありません（ドラだけでは和了できません）",
+    };
+  }
+  return best;
+}
+
+function isBetter(a: ScoreResult, b: ScoreResult): boolean {
+  if (a.payment.handPoints !== b.payment.handPoints) {
+    return a.payment.handPoints > b.payment.handPoints;
+  }
+  if (a.han !== b.han) return a.han > b.han;
+  return a.fu > b.fu;
+}
+
+function limitLabel(limit: LimitName, yakuman: number): string {
+  if (limit === "yakuman" && yakuman >= 2) {
+    const prefix = ["", "", "ダブル", "トリプル"][yakuman] ?? `${yakuman}倍`;
+    return `${prefix}役満`;
+  }
+  return LIMIT_NAMES[limit];
+}
+
+function summarize(
+  han: number,
+  fu: number,
+  limit: LimitName,
+  yakuman: number,
+  payment: Payment,
+): string {
+  if (limit === "yakuman") return `${limitLabel(limit, yakuman)} ${payment.label}`;
+  const head = `${fu}符${han}翻`;
+  const name = LIMIT_NAMES[limit];
+  return name ? `${head} ${name} ${payment.label}` : `${head} ${payment.label}`;
+}

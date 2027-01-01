@@ -204,7 +204,8 @@ export function analyzeDiscards(hand: Hand): DiscardOption[] {
     options.push({ discard: d, shanten: base, acceptance, acceptanceCount });
   }
   return options.sort(
-    (a, b) => a.shanten - b.shanten || b.acceptanceCount - a.acceptanceCount || a.discard - b.discard,
+    (a, b) =>
+      a.shanten - b.shanten || b.acceptanceCount - a.acceptanceCount || a.discard - b.discard,
   );
 }
 
