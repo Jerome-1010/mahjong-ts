@@ -10,7 +10,7 @@ import { Game } from "./game/game.js";
 import type { Round } from "./game/round.js";
 import { roundName, SEATS, type Seat, seatWindOf } from "./game/settlement.js";
 import { handToString, meldToString } from "./hand.js";
-import { getWaits } from "./shanten.js";
+import { analyzeDiscards, getWaits } from "./shanten.js";
 import {
   isDragon,
   kindToString,
@@ -138,6 +138,19 @@ async function humanTurn(io: GameIO, round: Round, human: Seat): Promise<void> {
       `手牌: ${handToString(round.handOf(human))}${drawn ? `  ツモ: ${tileToString(drawn)}` : ""}\n`,
     );
     io.write(`      ${tiles.join(" ")}\n`);
+    if (!view.riichi) {
+      const tenpai = analyzeDiscards(round.handOf(human)).filter(
+        (o) => o.shanten === 0 && o.acceptanceCount > 0,
+      );
+      if (tenpai.length > 0) {
+        const list = tenpai
+          .map(
+            (o) => `${kindToString(o.discard)}切り→${o.acceptance.map(kindToString).join("")}待ち`,
+          )
+          .join("、");
+        io.write(`聴牌になる打牌: ${list}\n`);
+      }
+    }
     const hints: string[] = [];
     if (round.canTsumo()) hints.push("t=ツモ和了");
     if (round.riichiDiscards().length > 0) {
