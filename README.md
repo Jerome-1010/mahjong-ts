@@ -105,8 +105,11 @@ import { Round } from "mahjong-ts";
 const round = new Round({ seed: 42 }); // 牌山をシャッフルして配牌
 
 round.draw(); // 親がツモ
-if (round.canTsumo()) round.tsumo();
-round.discard(round.legalDiscards()[0]); // 打牌（{ riichi: true } で立直）
+if (round.canTsumo()) {
+  round.tsumo(); // ツモ和了
+} else {
+  round.discard(round.legalDiscards()[0]); // 打牌（第2引数に { riichi: true } で立直）
+}
 
 for (const call of round.availableCalls()) {
   // call.ron / call.pon / call.minkan / call.chi（チーに使える2枚の候補）
