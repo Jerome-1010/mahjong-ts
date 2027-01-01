@@ -552,3 +552,31 @@ describe("途中流局と槓ドラのタイミング", () => {
     expect(round.events.filter((e) => e.type === "dora")).toHaveLength(1);
   });
 });
+
+describe("三家和", () => {
+  const hands = ["258m369p147s2346z", T, "56m234p345p678s22s", "4m123p789p456s111z"] as [
+    string,
+    string,
+    string,
+    string,
+  ];
+
+  it("既定では三家和は途中流局", () => {
+    const round = new Round({ wall: makeWall({ hands, draws: "4m" }) });
+    drawAndDiscard(round);
+    expect(round.availableCalls().filter((c) => c.ron)).toHaveLength(3);
+    const r = round.ron([1, 2, 3]);
+    expect(r).toMatchObject({ type: "abortiveDraw", reason: "sanchahou" });
+  });
+
+  it("流局にしないルールでは3人とも和了", () => {
+    const round = new Round({
+      wall: makeWall({ hands, draws: "4m" }),
+      rules: { sanchahouIsDraw: false },
+    });
+    drawAndDiscard(round);
+    const r = round.ron([1, 2, 3]);
+    if (r.type !== "ron") throw new Error("ロンになっていません");
+    expect(r.wins).toHaveLength(3);
+  });
+});

@@ -113,9 +113,9 @@ function step(round: Round, rand: Random): void {
   }
 }
 
-function playGame(seed: number, length: "tonpuu" | "hanchan") {
+function playGame(seed: number, length: "tonpuu" | "hanchan", extension = false) {
   const rand = createRandom(seed * 31 + 7);
-  const game = new Game({ seed, length });
+  const game = new Game({ seed, length, extension });
   const types = new Map<string, number>();
   let rounds = 0;
   for (;;) {
@@ -159,6 +159,18 @@ describe("ボット同士の対局", () => {
       const last = game.history.at(-1);
       const bust = last?.scores.some((s) => s < 0);
       expect(bust || last?.result.next.roundWind === SOUTH).toBe(true);
+    }
+  });
+
+  it("延長ありなら、終局時は誰かが返し点に達しているか、延長の最終局を終えている", () => {
+    for (const seed of [201, 202, 203, 204, 205, 206]) {
+      const { game } = playGame(seed, "tonpuu", true);
+      const last = game.history.at(-1);
+      const scores = last?.scores ?? [];
+      const bust = scores.some((s) => s < 0);
+      const reached = scores.some((s) => s >= 30000);
+      const pastSouth = last?.result.next.roundWind === WEST;
+      expect(bust || reached || pastSouth).toBe(true);
     }
   });
 

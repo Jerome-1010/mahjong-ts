@@ -22,7 +22,8 @@ export interface GameOptions {
   /** 誰かの持ち点が0点未満になったら終局する（トビ）。既定: true */
   readonly bust?: boolean;
   /**
-   * 最終局の終了時に誰も返し点に達していなければ延長する（西入・サドンデス）。既定: false
+   * 最終局の終了時に誰も返し点に達していなければ延長する（半荘なら西入、東風戦なら南入。サドンデス）。
+   * 既定: true（天鳳・雀魂と同じ）
    * 延長後は誰かが返し点に達した時点で終局し、延長の最終局（西4局または南4局）で必ず終わる。
    */
   readonly extension?: boolean;
@@ -156,7 +157,7 @@ export class Game {
       length: this.length,
       returnPoints: this.options.returnPoints ?? 30000,
       bust: this.options.bust ?? true,
-      extension: this.options.extension ?? false,
+      extension: this.options.extension ?? true,
       agariYame: this.options.agariYame ?? false,
     });
   }

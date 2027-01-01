@@ -52,7 +52,7 @@ export interface RuleConfig {
   readonly notenPenaltyTotal: number;
   /** 途中流局（九種九牌・四風連打・四槓散了・四家立直）を採用するか。既定: true */
   readonly abortiveDraws: boolean;
-  /** トリプルロン（三家和）を流局にするか。既定: false（3人とも和了） */
+  /** トリプルロン（三家和）を流局にするか。既定: true（天鳳・雀魂と同じ）。false なら3人とも和了 */
   readonly sanchahouIsDraw: boolean;
   /** ダブロン（頭ハネではなく2人とも和了）を認めるか。既定: true */
   readonly allowMultipleRon: boolean;
@@ -99,7 +99,7 @@ export const DEFAULT_RULES: RuleConfig = {
   nagashiMangan: true,
   notenPenaltyTotal: 3000,
   abortiveDraws: true,
-  sanchahouIsDraw: false,
+  sanchahouIsDraw: true,
   allowMultipleRon: true,
   kuikaeForbidden: true,
   riichiMinPoints: 1000,
