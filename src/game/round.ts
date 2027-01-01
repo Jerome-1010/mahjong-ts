@@ -688,7 +688,7 @@ export class Round {
   }
 
   canKyuushuKyuuhai(): boolean {
-    if (!this.rules.abortiveDraws || this.phaseValue !== "discard") return false;
+    if (!this.abortiveEnabled("kyuushuKyuuhai") || this.phaseValue !== "discard") return false;
     const p = this.player(this.turn);
     if (!this.noCalls || p.draws !== 1) return false;
     const kinds = new Set(p.concealed.filter((t) => isYaochu(t.kind)).map((t) => t.kind));
@@ -1065,9 +1065,8 @@ export class Round {
   }
 
   private checkAbortiveAfterDiscard(): boolean {
-    if (!this.rules.abortiveDraws) return false;
     // 四風連打: 第一巡の4枚がすべて同じ風牌
-    if (this.noCalls && this.discardCount === 4) {
+    if (this.abortiveEnabled("suufonRenda") && this.noCalls && this.discardCount === 4) {
       const firsts = SEATS.map((s) => this.player(s).discards[0]?.tile.kind);
       const k = firsts[0];
       if (k !== undefined && isWind(k) && firsts.every((x) => x === k)) {
@@ -1076,16 +1075,26 @@ export class Round {
       }
     }
     // 四家立直
-    if (this.players.every((p) => p.riichi)) {
+    if (this.abortiveEnabled("suuchaRiichi") && this.players.every((p) => p.riichi)) {
       this.finishAbortiveDraw("suuchaRiichi");
       return true;
     }
     // 四槓散了: 4つ目の槓が2人以上によるもの
-    if (this.kanCount === MAX_KANS && new Set(this.kanOwners).size > 1) {
+    if (
+      this.abortiveEnabled("suukaikan") &&
+      this.kanCount === MAX_KANS &&
+      new Set(this.kanOwners).size > 1
+    ) {
       this.finishAbortiveDraw("suukaikan");
       return true;
     }
     return false;
+  }
+
+  private abortiveEnabled(
+    kind: "kyuushuKyuuhai" | "suufonRenda" | "suukaikan" | "suuchaRiichi",
+  ): boolean {
+    return this.rules.abortiveDraws && !this.rules.disabledAbortiveDraws.includes(kind);
   }
 
   private applyDeltas(deltas: Deltas): void {

@@ -34,8 +34,13 @@ export interface RuleConfig {
   readonly doubleWindPairFu: 2 | 4;
   /** ツモ平和を認めるか（認める場合は20符）。既定: true */
   readonly pinfuTsumo: boolean;
-  /** 人和の扱い。既定: "none"（採用しない） */
-  readonly renhou: "none" | "mangan" | "yakuman";
+  /**
+   * 人和の扱い。既定: "none"（採用しない）
+   * - "mangan": 5翻の役として他の役と複合する
+   * - "manganFixed": 満貫として扱い、他の役と複合しない（通常の点数の方が高ければそちら）
+   * - "yakuman": 役満
+   */
+  readonly renhou: "none" | "mangan" | "manganFixed" | "yakuman";
   /** 緑一色に發が必要か。既定: false（發なしでも成立） */
   readonly ryuuiisouRequiresHatsu: boolean;
   /** 1本場あたりの加算点（ロンの場合の合計）。既定: 300 */
@@ -52,6 +57,13 @@ export interface RuleConfig {
   readonly notenPenaltyTotal: number;
   /** 途中流局（九種九牌・四風連打・四槓散了・四家立直）を採用するか。既定: true */
   readonly abortiveDraws: boolean;
+  /** 採用しない途中流局（abortiveDraws が true のときに一部だけ外す）。既定: なし */
+  readonly disabledAbortiveDraws: readonly (
+    | "kyuushuKyuuhai"
+    | "suufonRenda"
+    | "suukaikan"
+    | "suuchaRiichi"
+  )[];
   /** トリプルロン（三家和）を流局にするか。既定: true（天鳳・雀魂と同じ）。false なら3人とも和了 */
   readonly sanchahouIsDraw: boolean;
   /** ダブロン（頭ハネではなく2人とも和了）を認めるか。既定: true */
@@ -99,6 +111,7 @@ export const DEFAULT_RULES: RuleConfig = {
   nagashiMangan: true,
   notenPenaltyTotal: 3000,
   abortiveDraws: true,
+  disabledAbortiveDraws: [],
   sanchahouIsDraw: true,
   allowMultipleRon: true,
   kuikaeForbidden: true,

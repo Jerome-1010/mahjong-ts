@@ -26,7 +26,7 @@ import {
   type Payment,
 } from "./score.js";
 import { EAST, suitOf, TILE_KIND_COUNT, tileToString, toCounts } from "./tile.js";
-import { detectYaku, totalHan, totalYakuman, type Yaku } from "./yaku.js";
+import { detectYaku, totalHan, totalYakuman, YAKU_NAMES, type Yaku } from "./yaku.js";
 
 export interface DoraCount {
   readonly dora: number;
@@ -201,6 +201,59 @@ export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverride
         summary: summarize(han, fuResult.fu, bp.limit, bp.yakumanMultiplier, payment),
       };
       if (best === null || isBetter(result, best)) best = result;
+      // 人和を満貫として扱うルール: 他の役と複合させず、通常の点数と高い方を採用する
+      if (config.renhou === "manganFixed" && isRenhou(full, ctx)) {
+        const renhou: Yaku = {
+          id: "renhouMangan",
+          name: YAKU_NAMES.renhouMangan,
+          han: 5,
+          yakuman: 0,
+        };
+        const fixed = calculatePayment(
+          2000,
+          { dealer, tsumo: false, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
+          config,
+        );
+        const candidate: ScoreResult = {
+          ...result,
+          yaku: [renhou],
+          dora: { dora: 0, uraDora: 0, redFives: 0 },
+          han: 5,
+          yakuman: 0,
+          limit: "mangan",
+          limitName: LIMIT_NAMES.mangan,
+          payment: fixed,
+          summary: summarize(5, fuResult.fu, "mangan", 0, fixed),
+        };
+        if (isBetter(candidate, best)) best = candidate;
+      }
+    }
+    if (config.renhou === "manganFixed" && isRenhou(full, ctx) && best === null) {
+      // 役がなくても人和だけで満貫
+      const fixed = calculatePayment(
+        2000,
+        { dealer, tsumo: false, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
+        config,
+      );
+      const interp = interpretForm(form, ctx.winTile.kind, ctx.tsumo)[0];
+      if (interp) {
+        const fuResult = calculateFu(interp, menzen, ctx, config, []);
+        best = {
+          ok: true,
+          yaku: [{ id: "renhouMangan", name: YAKU_NAMES.renhouMangan, han: 5, yakuman: 0 }],
+          dora: { dora: 0, uraDora: 0, redFives: 0 },
+          han: 5,
+          fu: fuResult.fu,
+          fuItems: fuResult.items,
+          yakuman: 0,
+          limit: "mangan",
+          limitName: LIMIT_NAMES.mangan,
+          payment: fixed,
+          form: interp.form,
+          wait: interp.wait,
+          summary: summarize(5, fuResult.fu, "mangan", 0, fixed),
+        };
+      }
     }
   }
   if (best === null) {
@@ -211,6 +264,11 @@ export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverride
     };
   }
   return best;
+}
+
+/** 人和の条件（子のロンで、誰も鳴いていない第一巡）を満たすか。 */
+function isRenhou(hand: Hand, ctx: WinContext): boolean {
+  return ctx.firstTurn === true && !ctx.tsumo && ctx.seatWind !== EAST && hand.melds.length === 0;
 }
 
 function isBetter(a: ScoreResult, b: ScoreResult): boolean {

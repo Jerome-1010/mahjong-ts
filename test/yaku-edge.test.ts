@@ -170,3 +170,31 @@ describe("大きな符", () => {
     expect(r.payment.ron).toBe(3200);
   });
 });
+
+describe("人和の扱い", () => {
+  const first = { firstTurn: true } as const;
+
+  it("満貫として扱うルールでは、平和だけの手でも満貫", () => {
+    const r = win("23m456678p234s55s", "1m", first, { renhou: "manganFixed" });
+    expect(yakuIds(r)).toEqual(["renhouMangan"]);
+    expect(r.payment.ron).toBe(8000);
+  });
+
+  it("通常の点数の方が高ければそちらを採用する", () => {
+    const r = win("123m456m789m1112z", "2z", first, { renhou: "manganFixed" });
+    expect(yakuIds(r)).toEqual(["honitsu", "ittsu", "roundWind"]);
+    expect(r.payment.ron).toBe(12000);
+  });
+
+  it("役がなくても人和だけで満貫", () => {
+    expect(calc("123m456p78s11z999m", "9s", first).ok).toBe(false);
+    const r = win("123m456p78s11z999m", "9s", first, { renhou: "manganFixed" });
+    expect(r.payment.ron).toBe(8000);
+  });
+
+  it("5翻の役として複合するルール", () => {
+    const r = win("23m456678p234s55s", "4m", first, { renhou: "mangan" });
+    expect(yakuIds(r)).toEqual(["pinfu", "renhouMangan", "tanyao"]);
+    expect(r.han).toBe(7);
+  });
+});

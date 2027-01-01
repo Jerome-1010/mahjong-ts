@@ -580,3 +580,30 @@ describe("三家和", () => {
     expect(r.wins).toHaveLength(3);
   });
 });
+
+describe("途中流局を個別に外す", () => {
+  it("九種九牌を採用しない", () => {
+    const round = new Round({
+      wall: makeWall({ hands: ["19m19p19s12345z23m", A, B, C], draws: "8p" }),
+      rules: { disabledAbortiveDraws: ["kyuushuKyuuhai"] },
+    });
+    round.draw();
+    expect(round.canKyuushuKyuuhai()).toBe(false);
+    expect(() => round.kyuushuKyuuhai()).toThrow();
+  });
+
+  it("四風連打を採用しない", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: ["147m258p369s2345z", "258m369p147s2346z", "369m147p258s3456z", D],
+        draws: "1z1z1z1z",
+      }),
+      rules: { disabledAbortiveDraws: ["suufonRenda"] },
+    });
+    for (let i = 0; i < 4; i++) {
+      drawAndDiscard(round);
+      round.pass();
+    }
+    expect(round.phase).toBe("draw");
+  });
+});
