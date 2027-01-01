@@ -25,7 +25,7 @@ Deno の雛形から、Node + TypeScript で一から作り直した最初の版
 
 - ボット（`basic` / `standard` / `strong`）: 向聴数と受け入れで打牌、立直への守備、役が見込める鳴き。strong は残り枚数と先読みで打牌し、手の高さと危険度で押し引きする（`visibleCounts` で見えている牌を数える）
 - コマンドライン: `score`・`shanten`・`play`（観戦）・`game`（ボット3人と対局）
-- ブラウザでボット3人と打てる対局ページ（`playground/game.html`）。人とボットが混ざる対局のために、ボットの鳴きの判断 `botCallDecision` と優先順位どおりの実行 `resolveCalls` を公開
+- ブラウザでボット3人と打てる対局ページ（`playground/game.html`。東風・半荘とボットの強さの選択、打牌のヒント、聴牌の待ち牌とフリテンの表示、スマートフォン向けの表示、遊び方つき）。人とボットが混ざる対局のために、ボットの鳴きの判断 `botCallDecision` と優先順位どおりの実行 `resolveCalls` を公開
 - そのまま動かせるサンプル（`examples/`）と、ブラウザで試せるページ（`playground/`。牌をクリックして手牌を作れ、役・符の内訳と役の英語名を表示）
 - 日本語の表示（`formatScore` / `formatShanten` / `formatRoundResult`）
 

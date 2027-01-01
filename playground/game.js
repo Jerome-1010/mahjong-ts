@@ -167,6 +167,39 @@ export class BrowserGame {
     return {};
   }
 
+  /** 打牌の場面で、向聴数と受け入れがいちばん良い牌（ヒント）。それ以外の場面では null。 */
+  hint() {
+    if (this.mode !== "discard") return null;
+    const round = this.round;
+    const legal = new Set(round.legalDiscards().map((t) => t.kind));
+    const best = this.api
+      .analyzeDiscards(round.handOf(this.human))
+      .find((o) => legal.has(o.discard));
+    return best ? this.api.kindToString(best.discard) : null;
+  }
+
+  /**
+   * 人が聴牌していれば待ち牌と、捨て牌フリテンかどうか。
+   * 打牌の場面では、打牌の前の手（ツモ牌を除いた13枚）で調べる。
+   */
+  tenpai() {
+    const { api, human } = this;
+    const round = this.round;
+    const hand = round.handOf(human);
+    const drawn = this.mode === "discard" && round.currentSeat === human ? round.drawnTile : null;
+    let concealed = hand.concealed;
+    if (drawn) {
+      const i = concealed.findIndex((t) => t.kind === drawn.kind && t.red === drawn.red);
+      concealed = concealed.filter((_, j) => j !== i);
+    }
+    if (concealed.length + hand.melds.length * 3 !== 13) return { waits: [], furiten: false };
+    const result = api.checkFuriten({
+      hand: { concealed, melds: hand.melds },
+      discards: round.playerView(human).discards.map((d) => d.tile),
+    });
+    return { waits: result.waits.map((k) => api.kindToString(k)), furiten: result.furiten };
+  }
+
   /** 画面に出す情報。 */
   view() {
     const { api, human } = this;
@@ -231,9 +264,20 @@ function orderHand(hand, drawn) {
  * @param {ConstructorParameters<typeof BrowserGame>[1]} [options]
  */
 export function mountGame(doc, api, options = {}) {
-  let game = new BrowserGame(api, options);
-  let riichiMode = false;
   const el = (id) => doc.getElementById(id);
+  // 設定欄（東風・半荘、ボットの強さ、ヒント）があればその値を使う
+  const settings = () => {
+    const length = el("length")?.value;
+    const level = el("level")?.value;
+    return {
+      ...options,
+      ...(length === "tonpuu" || length === "hanchan" ? { length } : {}),
+      ...(level === "basic" || level === "standard" || level === "strong" ? { level } : {}),
+    };
+  };
+  let game = new BrowserGame(api, settings());
+  let riichiMode = false;
+  const showHint = () => el("hint")?.checked === true;
   const glyph = (notation) => api.tileToUnicode(api.parseTile(notation));
 
   const button = (label, onClick, className = "") => {
@@ -260,6 +304,16 @@ export function mountGame(doc, api, options = {}) {
     const actions = game.actions();
     el("status").textContent =
       `${v.title}　ドラ表示牌 ${v.dora.map(glyph).join("")}　残り${v.remaining}枚　供託${v.sticks}本`;
+    const tenpai = game.tenpai();
+    const waits = el("waits");
+    if (waits) {
+      waits.textContent =
+        tenpai.waits.length > 0
+          ? `聴牌: ${tenpai.waits.map(glyph).join("")} 待ち${tenpai.furiten ? "（フリテン: ロンできません）" : ""}`
+          : "";
+      waits.className = tenpai.furiten ? "furiten" : "";
+    }
+    const hint = showHint() ? game.hint() : null;
 
     const table = el("table");
     table.replaceChildren(
@@ -269,7 +323,7 @@ export function mountGame(doc, api, options = {}) {
         row.appendChild(
           text(
             "div",
-            `${p.name}（${p.wind}家）${p.score}点${p.riichi ? " 立直" : ""}${p.kita ? ` 北${p.kita}` : ""}${p.melds.length ? `　副露 ${p.melds.join(" ")}` : ""}`,
+            `${p.name}（${p.wind}家）${p.score}点${p.riichi ? " 立直" : ""}${p.kita ? ` 北${p.kita}` : ""}${p.melds.length ? `　副露 ${p.melds.map(meldGlyphs).join(" ")}` : ""}`,
             "name",
           ),
         );
@@ -294,13 +348,14 @@ export function mountGame(doc, api, options = {}) {
     const canDiscard =
       mode === "discard" ? new Set(riichiMode ? actions.riichi : actions.discards) : new Set();
     const tileButton = (n, extra = "") => {
+      const isHint = hint !== null && api.parseTile(n).kind === api.parseTile(hint).kind;
       const b = button(
         glyph(n),
         () => {
           game.discard(n, riichiMode);
           riichiMode = false;
         },
-        `tile ${extra}`.trim(),
+        ["tile", extra, isHint ? "hint" : ""].filter(Boolean).join(" "),
       );
       b.title = n;
       b.disabled = !canDiscard.has(n);
@@ -326,7 +381,13 @@ export function mountGame(doc, api, options = {}) {
       if (actions.kita) items.push(button("北を抜く", () => game.kita()));
       if (actions.kyuushu) items.push(button("九種九牌", () => game.kyuushuKyuuhai()));
       items.push(
-        text("span", riichiMode ? "立直する牌を選んでください" : "切る牌をクリック", "hint"),
+        text(
+          "span",
+          riichiMode
+            ? "立直する牌を選んでください"
+            : `切る牌をクリック${hint ? `（ヒント: ${glyph(hint)}）` : ""}`,
+          "hint",
+        ),
       );
     } else if (mode === "call") {
       const last = v.lastDiscard
@@ -347,7 +408,7 @@ export function mountGame(doc, api, options = {}) {
         button(
           "もう一度",
           () => {
-            game = new BrowserGame(api, { ...options, seed: Date.now() });
+            game = new BrowserGame(api, { ...settings(), seed: Date.now() });
           },
           "primary",
         ),
@@ -359,6 +420,26 @@ export function mountGame(doc, api, options = {}) {
     const lines = [...v.log].reverse();
     if (v.final) lines.unshift(["終局", ...v.final].join("\n"));
     log.textContent = lines.join("\n\n");
+  }
+
+  el("newGame")?.addEventListener("click", () => {
+    game = new BrowserGame(api, { ...settings(), seed: Date.now() });
+    riichiMode = false;
+    render();
+  });
+  el("hint")?.addEventListener("change", () => render());
+
+  /** 副露の表記（例: "[123m]"）を牌の絵にする。 */
+  function meldGlyphs(notation) {
+    try {
+      return api
+        .parseHand(notation)
+        .melds.flatMap((m) => m.tiles)
+        .map((t) => api.tileToUnicode(t))
+        .join("");
+    } catch {
+      return notation;
+    }
   }
 
   render();

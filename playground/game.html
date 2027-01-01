@@ -20,6 +20,18 @@
       #actions button { font-size: 1rem; padding: 0.3rem 0.8rem; }
       #actions button.primary { font-weight: bold; }
       .hint { color: #666; }
+      #settings { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.8rem; }
+      button.tile.hint { outline: 3px solid #3a3; }
+      #waits { min-height: 1.5rem; color: #1a7f37; font-weight: bold; }
+      #waits.furiten { color: #c22; }
+      details { margin: 0.8rem 0; }
+      @media (max-width: 600px) {
+        body { margin: 0.5rem auto; padding: 0 0.4rem; }
+        h1 { font-size: 1.2rem; }
+        .river { font-size: 1.3rem; }
+        button.tile { font-size: 1.9rem; }
+        button.tile.drawn { margin-left: 0.4rem; }
+      }
       #log { background: #f4f4f4; padding: 0.8rem; border-radius: 6px; white-space: pre-wrap; min-height: 3rem; }
       @media (prefers-color-scheme: dark) {
         body { background: #1e1e1e; color: #ddd; }
@@ -29,11 +41,33 @@
     </style>
   </head>
   <body>
-    <h1>ボット3人と対局（東風戦）</h1>
-    <p>切る牌をクリックします。ツモ・立直・カン・ロン・ポン・チーはボタンで選びます。<a href="./index.html">点数計算のページ</a></p>
+    <h1>ボット3人と対局</h1>
+    <div id="settings">
+      <label>長さ
+        <select id="length"><option value="tonpuu" selected>東風戦</option><option value="hanchan">半荘戦</option></select>
+      </label>
+      <label>ボットの強さ
+        <select id="level"><option value="basic">弱い</option><option value="standard" selected>ふつう</option><option value="strong">強い</option></select>
+      </label>
+      <label><input type="checkbox" id="hint" /> 打牌のヒントを出す</label>
+      <button type="button" id="newGame">新しい対局</button>
+      <a href="./index.html">点数計算のページ</a>
+    </div>
+    <details>
+      <summary>遊び方</summary>
+      <ul>
+        <li>あなたは一番下の「あなた」の席です。自分の番になったら、切る牌をクリックします。右端に離れている牌がツモった牌です。</li>
+        <li>ツモ和了・立直・カン・北抜き（三人麻雀）・九種九牌は、できるときだけボタンが出ます。立直は「立直」を押してから切る牌を選びます。立直後は自動でツモ切りします。</li>
+        <li>他の人の捨て牌でロン・ポン・チー・カンができるときは、ボタンが出て止まります。鳴かないときは「見送る」を押します。</li>
+        <li>聴牌すると待ち牌が緑で出ます。自分の捨て牌に待ち牌があるとフリテンで、ロンできません（赤で出ます）。</li>
+        <li>「打牌のヒントを出す」にチェックすると、向聴数と受け入れ枚数が最も良い牌を緑の枠で示します。</li>
+        <li>ルールは赤ドラ3枚・喰いタンありの一般的なリーチ麻雀です。</li>
+      </ul>
+    </details>
     <div id="status"></div>
     <div id="table"></div>
     <div id="hand"></div>
+    <div id="waits"></div>
     <div id="actions"></div>
     <h2>局の結果</h2>
     <pre id="log"></pre>
@@ -42,7 +76,7 @@
       import * as api from "../dist/index.js";
       import { mountGame } from "./game.js";
 
-      mountGame(document, api, { length: "tonpuu", level: "standard" });
+      mountGame(document, api);
     </script>
   </body>
 </html>

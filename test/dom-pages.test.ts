@@ -83,4 +83,38 @@ describe("対局のページ（jsdom）", () => {
     for (const b of disabled) b.click();
     expect(page.game.round.actions.length).toBe(before);
   });
+
+  it("設定欄で長さとボットの強さを選んで新しい対局を始め、ヒントと待ち牌を表示する", () => {
+    const doc = load("game.html");
+    const page = mountGame(doc, api, { seed: 5 });
+    const byId = (id: string) => doc.getElementById(id) as HTMLElement;
+    (byId("length") as HTMLSelectElement).value = "hanchan";
+    (byId("level") as HTMLSelectElement).value = "strong";
+    byId("newGame").click();
+    expect(page.game.game.length).toBe("hanchan");
+    expect(page.game.bot.level).toBe("strong");
+
+    const hint = byId("hint") as HTMLInputElement;
+    hint.checked = true;
+    hint.dispatchEvent(new doc.defaultView!.Event("change"));
+    expect(page.game.mode).toBe("discard");
+    expect(byId("hand").querySelector("button.hint")).not.toBeNull();
+    expect(byId("actions").textContent).toContain("ヒント");
+
+    // ヒントどおりに切り続けると、いつか聴牌して待ち牌が表示される
+    let sawWaits = false;
+    for (let i = 0; i < 3000 && page.game.mode !== "gameEnd" && !sawWaits; i++) {
+      const buttons = [...byId("actions").querySelectorAll("button")];
+      const mode = page.game.mode;
+      if (mode === "discard") {
+        (byId("hand").querySelector("button.hint") as HTMLButtonElement).click();
+      } else if (mode === "call") {
+        (buttons.find((b) => b.textContent === "見送る") as HTMLButtonElement).click();
+      } else {
+        (buttons.find((b) => b.textContent === "次の局へ") as HTMLButtonElement).click();
+      }
+      if (byId("waits").textContent?.includes("待ち")) sawWaits = true;
+    }
+    expect(sawWaits).toBe(true);
+  });
 });
