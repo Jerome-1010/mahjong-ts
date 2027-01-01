@@ -8,6 +8,10 @@
 
 import { MahjongError } from "./errors.js";
 
+/** 途中流局の種類。三家和は `sanchahouIsDraw` が true のときだけ途中流局になる。 */
+export type AbortiveDrawKind =
+  "kyuushuKyuuhai" | "suufonRenda" | "suukaikan" | "suuchaRiichi" | "sanchahou";
+
 export interface RuleConfig {
   /** 喰いタン（副露した断幺九）を認めるか。既定: true */
   readonly kuitan: boolean;
@@ -58,13 +62,11 @@ export interface RuleConfig {
   /** 途中流局（九種九牌・四風連打・四槓散了・四家立直）を採用するか。既定: true */
   readonly abortiveDraws: boolean;
   /** 採用しない途中流局（abortiveDraws が true のときに一部だけ外す）。既定: なし */
-  readonly disabledAbortiveDraws: readonly (
-    | "kyuushuKyuuhai"
-    | "suufonRenda"
-    | "suukaikan"
-    | "suuchaRiichi"
-  )[];
-  /** トリプルロン（三家和）を流局にするか。既定: true（天鳳・雀魂と同じ）。false なら3人とも和了 */
+  readonly disabledAbortiveDraws: readonly AbortiveDrawKind[];
+  /**
+   * トリプルロン（三家和）を流局にするか。既定: true（天鳳・雀魂と同じ）。false なら3人とも和了。
+   * 途中流局を採用しない設定（abortiveDraws: false など）や、頭ハネのルールでは流局にしない。
+   */
   readonly sanchahouIsDraw: boolean;
   /** ダブロン（頭ハネではなく2人とも和了）を認めるか。既定: true */
   readonly allowMultipleRon: boolean;

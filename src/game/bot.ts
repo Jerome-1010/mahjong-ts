@@ -22,6 +22,7 @@ import {
   type TileKind,
   toCounts,
 } from "../tile.js";
+import { kuikaeKinds } from "./calls.js";
 import type { Round } from "./round.js";
 import { SEATS, type Seat, seatWindOf } from "./settlement.js";
 
@@ -56,8 +57,15 @@ export function botStep(round: Round, config: BotConfig = {}): void {
 }
 
 /** 局が終わるまでボットの方針で進める。 */
-export function playRoundWithBots(round: Round, config: BotConfig = {}, maxSteps = 5000): void {
-  for (let i = 0; i < maxSteps && round.phase !== "ended"; i++) botStep(round, config);
+export function playRoundWithBots(
+  round: Round,
+  config: BotConfig | number = {},
+  maxSteps = 5000,
+): void {
+  // 以前の呼び出し方 playRoundWithBots(round, maxSteps) にも対応する
+  const options = typeof config === "number" ? {} : config;
+  const limit = typeof config === "number" ? config : maxSteps;
+  for (let i = 0; i < limit && round.phase !== "ended"; i++) botStep(round, options);
 }
 
 function botDiscardPhase(round: Round): void {
@@ -168,8 +176,15 @@ function worthCalling(
   }
   const meld: Meld = makeMeld(type, [...used, called]);
   const melds = [...hand.melds, meld];
+  // 喰い替えで切れない牌は、鳴いた直後の打牌の候補から外す
+  const forbidden = !round.rules.kuikaeForbidden
+    ? []
+    : type === "pon"
+      ? [called.kind]
+      : kuikaeKinds(called.kind, pair as readonly [Tile, Tile]);
   let after = Number.POSITIVE_INFINITY;
   for (let i = 0; i < concealed.length; i++) {
+    if (forbidden.includes((concealed[i] as Tile).kind)) continue;
     const rest = concealed.filter((_, j) => j !== i);
     after = Math.min(after, shanten({ concealed: rest, melds }));
   }
@@ -203,7 +218,9 @@ export function dangerMap(round: Round, self: Seat, threats: readonly Seat[]): n
     ...round.handOf(self).concealed,
     ...SEATS.flatMap((s) => {
       const v = round.playerView(s);
-      return [...v.discards.map((d) => d.tile), ...v.melds.flatMap((m) => m.tiles)];
+      // 鳴かれた捨て牌は副露の側で数える
+      const river = v.discards.filter((d) => !d.called).map((d) => d.tile);
+      return [...river, ...v.melds.flatMap((m) => m.tiles)];
     }),
     ...round.doraIndicators,
   ]);

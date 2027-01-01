@@ -14,7 +14,12 @@ import type { WinContext } from "../context.js";
 import { MahjongError } from "../errors.js";
 import { checkFuriten } from "../furiten.js";
 import { type Hand, isKan, isMenzen, type Meld, makeMeld, meldKind } from "../hand.js";
-import { type RuleConfig, type RuleOverrides, resolveRules } from "../rules.js";
+import {
+  type AbortiveDrawKind,
+  type RuleConfig,
+  type RuleOverrides,
+  resolveRules,
+} from "../rules.js";
 import { basePoints } from "../score.js";
 import { getWaits, isTenpai } from "../shanten.js";
 import {
@@ -745,7 +750,11 @@ export class Round {
       chankan ? this.canChankan(seat) : this.canRon(seat, source.tile, false);
     const invalid = list.find((seat) => !canWin(seat));
     if (invalid !== undefined) throw new MahjongError(`席${invalid}はロンできません`);
-    if (list.length === 3 && this.rules.sanchahouIsDraw) {
+    const sanchahouDraw =
+      this.rules.sanchahouIsDraw &&
+      this.rules.allowMultipleRon &&
+      this.abortiveEnabled("sanchahou");
+    if (list.length === 3 && sanchahouDraw) {
       return this.finishAbortiveDraw("sanchahou");
     }
 
@@ -1091,9 +1100,7 @@ export class Round {
     return false;
   }
 
-  private abortiveEnabled(
-    kind: "kyuushuKyuuhai" | "suufonRenda" | "suukaikan" | "suuchaRiichi",
-  ): boolean {
+  private abortiveEnabled(kind: AbortiveDrawKind): boolean {
     return this.rules.abortiveDraws && !this.rules.disabledAbortiveDraws.includes(kind);
   }
 

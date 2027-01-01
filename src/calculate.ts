@@ -228,16 +228,18 @@ export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverride
         if (isBetter(candidate, best)) best = candidate;
       }
     }
-    if (config.renhou === "manganFixed" && isRenhou(full, ctx) && best === null) {
-      // 役がなくても人和だけで満貫
-      const fixed = calculatePayment(
-        2000,
-        { dealer, tsumo: false, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
-        config,
-      );
-      const interp = interpretForm(form, ctx.winTile.kind, ctx.tsumo)[0];
-      if (interp) {
+  }
+  if (best === null && config.renhou === "manganFixed" && isRenhou(full, ctx)) {
+    // 役がなくても人和だけで満貫。符が最も高い読み方で表示する
+    const fixed = calculatePayment(
+      2000,
+      { dealer, tsumo: false, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
+      config,
+    );
+    for (const form of forms) {
+      for (const interp of interpretForm(form, ctx.winTile.kind, ctx.tsumo)) {
         const fuResult = calculateFu(interp, menzen, ctx, config, []);
+        if (best !== null && best.fu >= fuResult.fu) continue;
         best = {
           ok: true,
           yaku: [{ id: "renhouMangan", name: YAKU_NAMES.renhouMangan, han: 5, yakuman: 0 }],

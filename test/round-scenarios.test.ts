@@ -569,6 +569,29 @@ describe("三家和", () => {
     expect(r).toMatchObject({ type: "abortiveDraw", reason: "sanchahou" });
   });
 
+  it("途中流局を採用しない設定・頭ハネのルールでは流局にしない", () => {
+    const off = new Round({
+      wall: makeWall({ hands, draws: "4m" }),
+      rules: { abortiveDraws: false },
+    });
+    drawAndDiscard(off);
+    expect(off.ron([1, 2, 3]).type).toBe("ron");
+    const listed = new Round({
+      wall: makeWall({ hands, draws: "4m" }),
+      rules: { disabledAbortiveDraws: ["sanchahou"] },
+    });
+    drawAndDiscard(listed);
+    expect(listed.ron([1, 2, 3]).type).toBe("ron");
+    const atama = new Round({
+      wall: makeWall({ hands, draws: "4m" }),
+      rules: { allowMultipleRon: false },
+    });
+    drawAndDiscard(atama);
+    const r = atama.ron([1, 2, 3]);
+    if (r.type !== "ron") throw new Error("ロンになっていません");
+    expect(r.wins.map((w) => w.seat)).toEqual([1]);
+  });
+
   it("流局にしないルールでは3人とも和了", () => {
     const round = new Round({
       wall: makeWall({ hands, draws: "4m" }),

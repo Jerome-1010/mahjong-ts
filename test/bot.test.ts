@@ -75,3 +75,11 @@ describe("ボットの強さの設定", () => {
     expect(calls).toBeGreaterThan(0);
   });
 });
+
+describe("playRoundWithBots の引数", () => {
+  it("2番目の引数に数を渡すと手数の上限として扱う", () => {
+    const round = new Round({ seed: 3 });
+    playRoundWithBots(round, 10);
+    expect(round.actions).toHaveLength(10);
+  });
+});
