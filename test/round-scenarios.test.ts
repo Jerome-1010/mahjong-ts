@@ -494,3 +494,61 @@ describe("コードレビューで見つかった境界条件", () => {
     expect(round.phase).toBe("afterDiscard");
   });
 });
+
+describe("途中流局と槓ドラのタイミング", () => {
+  it("四家立直", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: [
+          "23m456p678p234s55s",
+          "56m345p678s22s789s",
+          "78p123m456s11p999s",
+          "34s111z222z789m99m",
+        ],
+        draws: "7z7z7z6z",
+      }),
+    });
+    for (let i = 0; i < 4; i++) {
+      drawAndDiscard(round, { riichi: true });
+      round.pass();
+    }
+    expect(round.result).toMatchObject({ type: "abortiveDraw", reason: "suuchaRiichi" });
+    // 立直棒4本は供託に残り、次の局に持ち越す
+    expect(round.result?.next.riichiSticks).toBe(4);
+    expect(round.currentScores).toEqual([24000, 24000, 24000, 24000]);
+  });
+
+  it("四槓散了（2人で4つ目の槓）", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: ["1111m2222m3579p1s", "3333s4444s1357z9m", "56789m456p2689s2z", "5678m678p5678s24z"],
+        draws: "3z5z",
+        dead: "6z6z7z7z",
+      }),
+    });
+    round.draw();
+    round.ankan("1m");
+    round.ankan("2m");
+    round.discard(round.drawnTile as Tile);
+    round.pass();
+    round.draw();
+    round.ankan("3s");
+    round.ankan("4s");
+    expect(round.doraIndicators).toHaveLength(5);
+    round.discard(round.drawnTile as Tile);
+    round.pass();
+    expect(round.result).toMatchObject({ type: "abortiveDraw", reason: "suukaikan" });
+  });
+
+  it("大明槓の槓ドラは打牌の後にめくる", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, T, "258m369p147s5556z", D], draws: "5z" }),
+    });
+    drawAndDiscard(round);
+    round.minkan(2);
+    expect(round.doraIndicators).toHaveLength(1);
+    round.discard(round.drawnTile as Tile);
+    expect(round.doraIndicators).toHaveLength(2);
+    expect(round.events.filter((e) => e.type === "dora")).toHaveLength(1);
+  });
+});
