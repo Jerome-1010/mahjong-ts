@@ -131,3 +131,67 @@ describe("副露を含む乱数手牌の点数計算", () => {
     expect(scored).toBeGreaterThan(500);
   });
 });
+
+describe("三人麻雀の乱数手牌", () => {
+  /** 2萬〜8萬を使わない門前の4面子1雀頭を作る。 */
+  function generate3(rand: () => number): Generated | null {
+    const kinds = Array.from({ length: 34 }, (_, k) => k).filter((k) => k === 0 || k >= 8);
+    const used = new Array<number>(34).fill(0);
+    const take = (k: number, n: number) => {
+      if ((used[k] ?? 0) + n > 4) return false;
+      used[k] = (used[k] ?? 0) + n;
+      return true;
+    };
+    const pick = () => kinds[Math.floor(rand() * kinds.length)] as number;
+    const pair = pick();
+    if (!take(pair, 2)) return null;
+    const concealed: Tile[] = [tile(pair), tile(pair)];
+    for (let i = 0; i < 4; i++) {
+      if (rand() < 0.5) {
+        const start = (1 + Math.floor(rand() * 2)) * 9 + Math.floor(rand() * 7);
+        if (!(take(start, 1) && take(start + 1, 1) && take(start + 2, 1))) return null;
+        concealed.push(tile(start), tile(start + 1), tile(start + 2));
+      } else {
+        const k = pick();
+        if (!take(k, 3)) return null;
+        concealed.push(tile(k), tile(k), tile(k));
+      }
+    }
+    const winTile = concealed[Math.floor(rand() * concealed.length)] as Tile;
+    return { hand: { concealed, melds: [] }, winTile };
+  }
+
+  it("ロンは4人と同じ点、ツモはツモ損 ≦ 折半、ツモ損 ≦ 4人", () => {
+    const rand = createRandom(31);
+    let checked = 0;
+    for (let i = 0; i < 3000 && checked < 800; i++) {
+      const g = generate3(rand);
+      if (!g) continue;
+      const seatWind = ([EAST, 28, 29] as const)[Math.floor(rand() * 3)] as Wind;
+      const base = {
+        winTile: g.winTile,
+        seatWind,
+        roundWind: EAST as Wind,
+        riichi: true,
+        honba: Math.floor(rand() * 3),
+      };
+      const ron4 = calculateScore(g.hand, { ...base, tsumo: false });
+      const ron3 = calculateScore(g.hand, { ...base, tsumo: false }, { players: 3 });
+      expect(ron3.ok).toBe(ron4.ok);
+      if (!ron3.ok || !ron4.ok) continue;
+      expect(ron3.payment.total).toBe(ron4.payment.total);
+      const t4 = calculateScore(g.hand, { ...base, tsumo: true });
+      const t3 = calculateScore(g.hand, { ...base, tsumo: true }, { players: 3 });
+      const split = calculateScore(
+        g.hand,
+        { ...base, tsumo: true },
+        { players: 3, sanmaTsumo: "split" },
+      );
+      if (!t4.ok || !t3.ok || !split.ok) throw new Error("ツモでも和了のはず");
+      expect(t3.payment.total).toBeLessThanOrEqual(t4.payment.total);
+      expect(split.payment.total).toBeGreaterThanOrEqual(t3.payment.total);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
+});
