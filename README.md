@@ -270,7 +270,7 @@ src/
     round.ts      1局の進行エンジン
     settlement.ts 精算・局の進行・終局スコア
     game.ts       半荘・東風戦の進行
-    bot.ts        簡単なボット（観戦・動作確認用。役が見込める鳴き、立直には現物・筋で降りる）
+    bot.ts        ボット（basic / standard / strong。役が見込める鳴き、立直には現物・筋で降りる。strong は残り枚数と先読みで打牌）
 test/           Vitest のテスト（例題、点数表、乱数手牌の整合性、ボット同士の対局）
 bench/          速さの計測（npm run bench）
 examples/       そのまま動かせるサンプル

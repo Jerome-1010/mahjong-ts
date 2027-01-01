@@ -83,3 +83,27 @@ describe("playRoundWithBots の引数", () => {
     expect(round.actions).toHaveLength(10);
   });
 });
+
+describe("strong のボット", () => {
+  it("最後まで打て、記録から同じ局を再現できる", () => {
+    for (let seed = 400; seed < 420; seed++) {
+      const round = new Round({ seed });
+      playRoundWithBots(round, { level: "strong" });
+      expect(round.phase).toBe("ended");
+      const again = Round.replay(JSON.parse(JSON.stringify(round.toRecord())));
+      expect(again.result?.deltas).toEqual(round.result?.deltas);
+    }
+  });
+
+  it("残り枚数と先読みで、standard と違う牌を切る局がある", () => {
+    let differs = 0;
+    for (let seed = 400; seed < 420; seed++) {
+      const a = new Round({ seed });
+      const b = new Round({ seed });
+      playRoundWithBots(a, { level: "strong" });
+      playRoundWithBots(b, { level: "standard" });
+      if (JSON.stringify(a.actions) !== JSON.stringify(b.actions)) differs++;
+    }
+    expect(differs).toBeGreaterThan(0);
+  });
+});

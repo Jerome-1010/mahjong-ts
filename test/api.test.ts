@@ -16,7 +16,7 @@ makeKind makeMeld meldKind meldToString nextRound nextSeat numberOf parseHand pa
 playInteractive playRoundWithBots removeOne removeTile resolveRules roundName sameTile seatWindOf
 settleExhaustiveDraw settleNagashiMangan settleWin shanten shantenOfTiles shuffle sortTiles
 standardShanten suitOf tile tileName tileToString tileToUnicode tilesToString toCounts totalHan
-totalYakuman uniqueTiles validateHand zeroDeltas
+totalYakuman uniqueTiles validateHand visibleCounts zeroDeltas
 `
   .trim()
   .split(/\s+/);
