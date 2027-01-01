@@ -25,13 +25,15 @@ import {
   type LimitName,
   type Payment,
 } from "./score.js";
-import { EAST, suitOf, TILE_KIND_COUNT, tileToString, toCounts } from "./tile.js";
+import { EAST, NORTH, suitOf, TILE_KIND_COUNT, type Tile, tileToString, toCounts } from "./tile.js";
 import { detectYaku, totalHan, totalYakuman, YAKU_NAMES, type Yaku } from "./yaku.js";
 
 export interface DoraCount {
   readonly dora: number;
   readonly uraDora: number;
   readonly redFives: number;
+  /** 三人麻雀の抜きドラ（抜いた北）の翻数。抜いていなければ省略。 */
+  readonly kita?: number;
 }
 
 export interface ScoreResult {
@@ -90,9 +92,17 @@ export function validateHand(hand: Hand, rules: RuleConfig): void {
     }
   }
   if (hand.melds.length > 4) throw new MahjongError("副露は4つまでです");
+  if (rules.players === 3) {
+    if (tiles.some((t) => t.kind >= 1 && t.kind <= 7)) {
+      throw new MahjongError("三人麻雀では2萬〜8萬を使いません");
+    }
+    if (hand.melds.some((m) => m.type === "chi")) {
+      throw new MahjongError("三人麻雀ではチーできません");
+    }
+  }
 }
 
-function validateContext(hand: Hand, ctx: WinContext): void {
+function validateContext(hand: Hand, ctx: WinContext, rules: RuleConfig): void {
   const riichi = ctx.riichi || ctx.doubleRiichi;
   if (riichi && !isMenzen(hand)) throw new MahjongError("副露していると立直できません");
   if (ctx.ippatsu && !riichi) throw new MahjongError("一発は立直しているときだけ成立します");
@@ -103,6 +113,17 @@ function validateContext(hand: Hand, ctx: WinContext): void {
   if (ctx.chankan && ctx.lastTile) throw new MahjongError("槍槓と河底撈魚は同時に成立しません");
   for (const n of [ctx.honba ?? 0, ctx.riichiSticks ?? 0]) {
     if (!Number.isInteger(n) || n < 0) throw new MahjongError("本場数と供託本数は0以上の整数です");
+  }
+  const kita = ctx.kita ?? 0;
+  if (kita !== 0) {
+    if (rules.players !== 3) throw new MahjongError("北抜き（kita）は三人麻雀だけです");
+    const northInHand = allTiles(hand).filter((t) => t.kind === NORTH).length;
+    if (!Number.isInteger(kita) || kita < 0 || kita + northInHand > 4) {
+      throw new MahjongError("抜いた北の枚数が不正です（手牌の北と合わせて4枚まで）");
+    }
+  }
+  if (rules.players === 3 && (ctx.seatWind === NORTH || ctx.roundWind === NORTH)) {
+    throw new MahjongError("三人麻雀に北家・北場はありません");
   }
   if (ctx.firstTurn) {
     const conflicts =
@@ -144,7 +165,7 @@ export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverride
   const config = resolveRules(rules);
   const full = completeHand(hand, ctx);
   validateHand(full, config);
-  validateContext(full, ctx);
+  validateContext(full, ctx, config);
 
   const forms = findAgariForms(full);
   if (forms.length === 0) {
@@ -164,12 +185,19 @@ export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverride
     ? (ctx.uraDoraIndicators ?? [])
     : (ctx.uraDoraIndicators ?? []).slice(0, 1);
   const riichi = ctx.riichi || ctx.doubleRiichi;
+  const players = config.players;
+  // 抜いた北は手牌の外にあるが、北がドラなら表ドラ・裏ドラとしても数える
+  const kita = ctx.kita ?? 0;
+  const kitaTiles: Tile[] = Array.from({ length: kita }, () => ({ kind: NORTH, red: false }));
+  const doraTiles = [...tiles, ...kitaTiles];
+  const useUra = riichi && config.uraDora;
   const dora: DoraCount = {
-    dora: countDora(tiles, indicators),
-    uraDora: riichi && config.uraDora ? countDora(tiles, uraIndicators) : 0,
+    dora: countDora(doraTiles, indicators, players),
+    uraDora: useUra ? countDora(doraTiles, uraIndicators, players) : 0,
     redFives: countRedFives(tiles),
+    ...(kita > 0 ? { kita } : {}),
   };
-  const doraHan = dora.dora + dora.uraDora + dora.redFives;
+  const doraHan = dora.dora + dora.uraDora + dora.redFives + kita;
 
   let best: ScoreResult | null = null;
   for (const form of forms) {

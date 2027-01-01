@@ -32,6 +32,7 @@ export function formatScore(outcome: ScoreOutcome): string {
   if (dora > 0) lines.push(`ドラ ${dora}翻`);
   if (uraDora > 0) lines.push(`裏ドラ ${uraDora}翻`);
   if (redFives > 0) lines.push(`赤ドラ ${redFives}翻`);
+  if (outcome.dora.kita) lines.push(`抜きドラ ${outcome.dora.kita}翻`);
   lines.push("");
   if (outcome.yakuman === 0) {
     lines.push(
@@ -112,7 +113,8 @@ export function formatRoundResult(info: RoundInfo, result: RoundResult): string 
             ? "ツモ"
             : `ロン（放銃 ${seatLabel(result.loser as Seat, info.dealer)}）`;
         const yaku = w.score.yaku.map((y) => y.name).join("・");
-        const dora = w.score.dora.dora + w.score.dora.uraDora + w.score.dora.redFives;
+        const d = w.score.dora;
+        const dora = d.dora + d.uraDora + d.redFives + (d.kita ?? 0);
         return `${head}: ${seatLabel(w.seat, info.dealer)} ${how} ${yaku}${dora > 0 ? `・ドラ${dora}` : ""} ${w.score.summary}`;
       });
       return `${lines.join("\n")}\n  ${deltas}`;

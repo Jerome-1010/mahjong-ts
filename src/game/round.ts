@@ -254,6 +254,9 @@ export class Round {
 
   constructor(options: RoundOptions = {}) {
     this.rules = resolveRules(options.rules);
+    if (this.rules.players !== 4) {
+      throw new MahjongError("局の進行は4人麻雀だけに対応しています（三人麻雀は点数計算のみ）");
+    }
     this.roundWind = options.roundWind ?? EAST;
     this.dealer = options.dealer ?? 0;
     this.honba = options.honba ?? 0;

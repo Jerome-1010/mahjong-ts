@@ -34,6 +34,11 @@ export interface WinContext {
   readonly doraIndicators?: readonly Tile[];
   /** 裏ドラ表示牌（立直時のみ有効）。 */
   readonly uraDoraIndicators?: readonly Tile[];
+  /**
+   * 三人麻雀で抜いた北の枚数（抜きドラ）。1枚につき1翻のドラになる。
+   * 北がドラ（表示牌が西）なら、抜いた北もその分ドラとして数える。
+   */
+  readonly kita?: number;
   /** 本場数。 */
   readonly honba?: number;
   /** 供託されている立直棒の本数。 */

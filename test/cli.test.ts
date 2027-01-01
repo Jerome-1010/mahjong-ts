@@ -102,3 +102,11 @@ describe("Unicode の牌", () => {
     expect(tileToUnicode(parseTile("7z"))).toBe("🀄");
   });
 });
+
+describe("コマンドラインの三人麻雀", () => {
+  it("--sanma と --kita", () => {
+    const r = runCli(["score", "123p456p789s99m33z", "3z", "--sanma", "--kita", "1", "--riichi"]);
+    expect(r.code).toBe(0);
+    expect(r.output).toContain("抜きドラ 1翻");
+  });
+});

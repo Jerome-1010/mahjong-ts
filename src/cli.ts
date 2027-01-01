@@ -36,6 +36,8 @@ score のオプション:
   --ura <牌>          裏ドラ表示牌
   --honba <数>        本場
   --sticks <数>       供託の立直棒の本数
+  --sanma             三人麻雀（ツモ損）
+  --kita <数>         三人麻雀で抜いた北の枚数
   --kiriage           切り上げ満貫あり
   --no-kuitan         喰いタンなし`;
 
@@ -95,6 +97,8 @@ export function runCli(args: readonly string[]): CliResult {
         honba: { type: "string" },
         sticks: { type: "string" },
         kiriage: { type: "boolean" },
+        sanma: { type: "boolean" },
+        kita: { type: "string" },
         "no-kuitan": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         seed: { type: "string" },
@@ -130,10 +134,12 @@ export function runCli(args: readonly string[]): CliResult {
         uraDoraIndicators: values.ura ? parseTiles(values.ura) : [],
         honba: parseCount(values.honba, "本場"),
         riichiSticks: parseCount(values.sticks, "供託"),
+        kita: parseCount(values.kita, "抜き北"),
       };
       const rules: RuleOverrides = {
         ...(values.kiriage ? { kiriageMangan: true } : {}),
         ...(values["no-kuitan"] ? { kuitan: false } : {}),
+        ...(values.sanma ? { players: 3 as const } : {}),
       };
       const outcome = calculateScore(parseHand(rest[0] as string), ctx, rules);
       return { code: outcome.ok ? 0 : 2, output: formatScore(outcome) };

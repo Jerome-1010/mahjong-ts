@@ -13,6 +13,16 @@ export type AbortiveDrawKind =
   "kyuushuKyuuhai" | "suufonRenda" | "suukaikan" | "suuchaRiichi" | "sanchahou";
 
 export interface RuleConfig {
+  /**
+   * 人数。既定: 4。3 にすると三人麻雀の点数計算になる（萬子の2〜8を使わない、チーなし、
+   * 1萬のドラ表示で9萬がドラ、北抜きドラ）。局の進行（Round・Game）は4人だけに対応。
+   */
+  readonly players: 3 | 4;
+  /**
+   * 三人麻雀のツモの払い方。既定: "tsumoLoss"（ツモ損。北家の分はだれも払わない）
+   * - "split": 北家が払うはずだった分を残りの2人で半分ずつ払う（折半）
+   */
+  readonly sanmaTsumo: "tsumoLoss" | "split";
   /** 喰いタン（副露した断幺九）を認めるか。既定: true */
   readonly kuitan: boolean;
   /** 赤ドラの枚数（各種類の5）。既定: 萬子1・筒子1・索子1 */
@@ -97,6 +107,8 @@ export interface RuleConfig {
 }
 
 export const DEFAULT_RULES: RuleConfig = {
+  players: 4,
+  sanmaTsumo: "tsumoLoss",
   kuitan: true,
   redFives: { m: 1, p: 1, s: 1 },
   kiriageMangan: false,
@@ -144,10 +156,12 @@ export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman
  * 支払いが端数にならないよう、本場の点は3の倍数、ノーテン罰符は6の倍数でなければ例外を投げる。
  */
 export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
+  // 三人麻雀では5萬を使わないので、赤5萬の既定は0枚
+  const sanmaRed = overrides.players === 3 ? { m: 0 } : {};
   const rules: RuleConfig = {
     ...DEFAULT_RULES,
     ...overrides,
-    redFives: { ...DEFAULT_RULES.redFives, ...overrides.redFives },
+    redFives: { ...DEFAULT_RULES.redFives, ...sanmaRed, ...overrides.redFives },
     doubleYakuman: { ...DEFAULT_RULES.doubleYakuman, ...overrides.doubleYakuman },
   };
   if (!Number.isInteger(rules.honbaPoints / 3) || rules.honbaPoints < 0) {
@@ -163,6 +177,12 @@ export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
     if (!Number.isInteger(n) || n < 0 || n > 4) {
       throw new MahjongError("redFives は各色0〜4枚で指定してください");
     }
+  }
+  if (rules.players !== 3 && rules.players !== 4) {
+    throw new MahjongError("players は 3 か 4 で指定してください");
+  }
+  if (rules.players === 3 && rules.redFives.m > 0) {
+    throw new MahjongError("三人麻雀では5萬を使わないため、赤5萬は0枚にしてください");
   }
   return rules;
 }

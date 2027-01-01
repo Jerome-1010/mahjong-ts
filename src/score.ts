@@ -82,12 +82,17 @@ export interface PaymentOptions {
   readonly riichiSticks?: number;
 }
 
-/** 基本点から支払いを求める。 */
+/**
+ * 基本点から支払いを求める。
+ * 三人麻雀（rules.players が 3）のツモは、北家がいない分を rules.sanmaTsumo に従って扱う。
+ */
 export function calculatePayment(base: number, opts: PaymentOptions, rules: RuleConfig): Payment {
   const honba = opts.honba ?? 0;
   const sticks = (opts.riichiSticks ?? 0) * 1000;
   const honbaTotal = honba * rules.honbaPoints;
   const honbaEach = honbaTotal / 3;
+  const payers = rules.players - 1;
+  const split = rules.players === 3 && rules.sanmaTsumo === "split";
 
   if (!opts.tsumo) {
     const handPoints = ceil100(base * (opts.dealer ? 6 : 4));
@@ -95,24 +100,27 @@ export function calculatePayment(base: number, opts: PaymentOptions, rules: Rule
     return { ron, handPoints, total: ron + sticks, label: String(handPoints) };
   }
   if (opts.dealer) {
-    const each = ceil100(base * 2);
-    const handPoints = each * 3;
+    // 折半なら北家の分（基本点の2倍）を2人で半分ずつ
+    const each = ceil100(base * (split ? 3 : 2));
+    const handPoints = each * payers;
     const pay = each + honbaEach;
     return {
       tsumoFromNonDealer: pay,
       handPoints,
-      total: pay * 3 + sticks,
+      total: pay * payers + sticks,
       label: `${each}オール`,
     };
   }
-  const fromDealer = ceil100(base * 2);
-  const fromNonDealer = ceil100(base);
-  const handPoints = fromDealer + fromNonDealer * 2;
+  // 子のツモ。折半なら北家の分（基本点の1倍）を親と子で半分ずつ
+  const fromDealer = ceil100(base * (split ? 2.5 : 2));
+  const fromNonDealer = ceil100(base * (split ? 1.5 : 1));
+  const others = payers - 1;
+  const handPoints = fromDealer + fromNonDealer * others;
   return {
     tsumoFromDealer: fromDealer + honbaEach,
     tsumoFromNonDealer: fromNonDealer + honbaEach,
     handPoints,
-    total: handPoints + honbaTotal + sticks,
+    total: handPoints + honbaEach * payers + sticks,
     label: `${fromNonDealer}-${fromDealer}`,
   };
 }
