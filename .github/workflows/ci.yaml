@@ -2,31 +2,35 @@ name: CI
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  lint_and_test:
-    name: Lint and Test
+  check:
+    name: Typecheck, Lint and Test
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4 # ソースコードをチェックアウト
+        uses: actions/checkout@v4
 
-      - name: Setup
-        uses: denoland/setup-deno@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          deno-version: v2.x
-          cache: true
+          node-version: 22
+          cache: npm
 
-      - name: Run Type Checker
-        run: deno check
+      - name: Install
+        run: npm ci
 
-      - name: Run Linter
-        run: deno lint
+      - name: Typecheck
+        run: npm run typecheck
 
-      - name: Run Formatter
-        run: deno fmt --check
+      - name: Lint
+        run: npm run lint
 
-      - name: Run Tests
-        run: deno test
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
