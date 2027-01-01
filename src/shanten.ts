@@ -7,86 +7,129 @@
 
 import { isAgari } from "./agari.js";
 import { allTiles, type Hand } from "./hand.js";
-import {
-  isHonor,
-  numberOf,
-  TILE_KIND_COUNT,
-  type Tile,
-  type TileKind,
-  toCounts,
-  YAOCHU_KINDS,
-} from "./tile.js";
+import { TILE_KIND_COUNT, type Tile, type TileKind, toCounts, YAOCHU_KINDS } from "./tile.js";
+
+interface Combo {
+  readonly m: number;
+  readonly t: number;
+}
+
+interface GroupCombos {
+  /** 雀頭を含まない面子・搭子の組み合わせ（劣るものは除く）。 */
+  readonly withoutPair: readonly Combo[];
+  /** 雀頭を1つ含む組み合わせ。 */
+  readonly withPair: readonly Combo[];
+}
+
+const groupCache = new Map<number, GroupCombos>();
+const GROUP_CACHE_LIMIT = 200_000;
+
+/** 面子数・搭子数ともに他より劣らない組み合わせだけを残す。 */
+function pareto(combos: Combo[]): Combo[] {
+  const result: Combo[] = [];
+  for (const c of combos) {
+    if (combos.some((o) => o !== c && o.m >= c.m && o.t >= c.t && (o.m > c.m || o.t > c.t)))
+      continue;
+    if (result.some((o) => o.m === c.m && o.t === c.t)) continue;
+    result.push(c);
+  }
+  return result;
+}
+
+/**
+ * 1つの色（萬子・筒子・索子・字牌のいずれか）について、取りうる面子数・搭子数の組み合わせを列挙する。
+ * 結果は枚数の並びごとにキャッシュする。
+ */
+function groupCombos(counts: readonly number[], offset: number, numbered: boolean): GroupCombos {
+  const size = numbered ? 9 : 7;
+  let key = numbered ? 1 : 2;
+  for (let i = 0; i < size; i++) key = key * 5 + (counts[offset + i] ?? 0);
+  const cached = groupCache.get(key);
+  if (cached) return cached;
+
+  const work = counts.slice(offset, offset + size);
+  const noPair: Combo[] = [];
+  const pair: Combo[] = [];
+  const dfs = (start: number, m: number, t: number, hasPair: boolean): void => {
+    let i = start;
+    while (i < size && (work[i] ?? 0) === 0) i++;
+    if (i >= size) {
+      (hasPair ? pair : noPair).push({ m, t });
+      return;
+    }
+    const c = work[i] ?? 0;
+    if (c >= 3) {
+      work[i] = c - 3;
+      dfs(i, m + 1, t, hasPair);
+      work[i] = c;
+    }
+    if (numbered && i <= 6 && (work[i + 1] ?? 0) > 0 && (work[i + 2] ?? 0) > 0) {
+      work[i] = c - 1;
+      (work[i + 1] as number)--;
+      (work[i + 2] as number)--;
+      dfs(i, m + 1, t, hasPair);
+      work[i] = c;
+      (work[i + 1] as number)++;
+      (work[i + 2] as number)++;
+    }
+    if (c >= 2) {
+      work[i] = c - 2;
+      if (!hasPair) dfs(i, m, t, true);
+      dfs(i, m, t + 1, hasPair);
+      work[i] = c;
+    }
+    if (numbered && i <= 7 && (work[i + 1] ?? 0) > 0) {
+      work[i] = c - 1;
+      (work[i + 1] as number)--;
+      dfs(i, m, t + 1, hasPair);
+      work[i] = c;
+      (work[i + 1] as number)++;
+    }
+    if (numbered && i <= 6 && (work[i + 2] ?? 0) > 0) {
+      work[i] = c - 1;
+      (work[i + 2] as number)--;
+      dfs(i, m, t + 1, hasPair);
+      work[i] = c;
+      (work[i + 2] as number)++;
+    }
+    work[i] = c - 1;
+    dfs(i, m, t, hasPair);
+    work[i] = c;
+  };
+  dfs(0, 0, 0, false);
+  const result: GroupCombos = { withoutPair: pareto(noPair), withPair: pareto(pair) };
+  if (groupCache.size >= GROUP_CACHE_LIMIT) groupCache.clear();
+  groupCache.set(key, result);
+  return result;
+}
 
 /**
  * 通常形（4面子1雀頭）の向聴数。
+ * 色ごとに面子・搭子の取り方を列挙して組み合わせる（色ごとの結果はキャッシュする）。
  * @param counts 手の内の牌の枚数配列
  * @param meldCount 副露（暗槓を含む）の数
  */
 export function standardShanten(counts: readonly number[], meldCount = 0): number {
-  const work = [...counts];
   const maxSets = 4 - meldCount;
+  const groups = [
+    groupCombos(counts, 0, true),
+    groupCombos(counts, 9, true),
+    groupCombos(counts, 18, true),
+    groupCombos(counts, 27, false),
+  ];
   let best = 8 - meldCount * 2;
-
-  const dfs = (start: number, sets: number, taatsu: number, pair: boolean): void => {
-    let i = start;
-    while (i < TILE_KIND_COUNT && (work[i] ?? 0) === 0) i++;
-    if (i >= TILE_KIND_COUNT) {
-      const t = Math.min(taatsu, maxSets - sets);
-      const s = 8 - 2 * (sets + meldCount) - t - (pair ? 1 : 0);
+  const combine = (g: number, m: number, t: number, pairUsed: boolean): void => {
+    if (g === groups.length) {
+      const sets = Math.min(m, maxSets);
+      const s = 8 - 2 * (sets + meldCount) - Math.min(t, maxSets - sets) - (pairUsed ? 1 : 0);
       if (s < best) best = s;
       return;
     }
-    const c = work[i] ?? 0;
-    const numbered = !isHonor(i);
-    const n = numberOf(i);
-
-    // 面子を抜く
-    if (sets < maxSets) {
-      if (c >= 3) {
-        work[i] = c - 3;
-        dfs(i, sets + 1, taatsu, pair);
-        work[i] = c;
-      }
-      if (numbered && n <= 7 && (work[i + 1] ?? 0) > 0 && (work[i + 2] ?? 0) > 0) {
-        work[i] = c - 1;
-        (work[i + 1] as number)--;
-        (work[i + 2] as number)--;
-        dfs(i, sets + 1, taatsu, pair);
-        work[i] = c;
-        (work[i + 1] as number)++;
-        (work[i + 2] as number)++;
-      }
-    }
-    // 雀頭・搭子を抜く
-    if (c >= 2) {
-      work[i] = c - 2;
-      if (!pair) dfs(i, sets, taatsu, true);
-      if (sets + taatsu < maxSets) dfs(i, sets, taatsu + 1, pair);
-      work[i] = c;
-    }
-    if (sets + taatsu < maxSets && numbered) {
-      if (n <= 8 && (work[i + 1] ?? 0) > 0) {
-        work[i] = c - 1;
-        (work[i + 1] as number)--;
-        dfs(i, sets, taatsu + 1, pair);
-        work[i] = c;
-        (work[i + 1] as number)++;
-      }
-      if (n <= 7 && (work[i + 2] ?? 0) > 0) {
-        work[i] = c - 1;
-        (work[i + 2] as number)--;
-        dfs(i, sets, taatsu + 1, pair);
-        work[i] = c;
-        (work[i + 2] as number)++;
-      }
-    }
-    // 孤立牌として捨てる
-    work[i] = c - 1;
-    dfs(i, sets, taatsu, pair);
-    work[i] = c;
+    const group = groups[g] as GroupCombos;
+    for (const c of group.withoutPair) combine(g + 1, m + c.m, t + c.t, pairUsed);
+    if (!pairUsed) for (const c of group.withPair) combine(g + 1, m + c.m, t + c.t, true);
   };
-
-  dfs(0, 0, 0, false);
+  combine(0, 0, 0, false);
   return best;
 }
 
@@ -144,6 +187,8 @@ export function shanten(hand: Hand): number {
  * 聴牌していなければ空配列を返す。
  */
 export function getWaits(hand: Hand): TileKind[] {
+  // 13枚相当の手牌なら、聴牌していなければ調べるまでもない
+  if (hand.concealed.length + hand.melds.length * 3 === 13 && shanten(hand) !== 0) return [];
   const counts = toCounts(hand.concealed);
   const visible = toCounts(allTiles(hand));
   const waits: TileKind[] = [];

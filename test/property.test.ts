@@ -17,6 +17,7 @@ import {
   WINDS,
   type Wind,
 } from "../src/index.js";
+import { referenceStandardShanten } from "./reference-shanten.js";
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -46,6 +47,30 @@ const shantenOf = (c: number[]) =>
 
 describe("向聴数の整合性", () => {
   const rand = rng(12345);
+
+  it("色ごとに分けた計算は、全探索の結果と一致する", () => {
+    for (let i = 0; i < 500; i++) {
+      const melds = Math.floor(rand() * 4);
+      const size = 14 - melds * 3 - (rand() < 0.5 ? 1 : 0);
+      const c = randomCounts(rand, size);
+      expect(standardShanten(c, melds)).toBe(referenceStandardShanten(c, melds));
+    }
+  });
+
+  it("清一色のような1色に偏った手でも全探索と一致する", () => {
+    // 全探索は1色に偏った手で遅いため件数を絞る
+    for (let i = 0; i < 40; i++) {
+      const c = new Array<number>(TILE_KIND_COUNT).fill(0);
+      let n = 0;
+      while (n < 13 + (i % 2)) {
+        const k = Math.floor(rand() * 9) + (i % 3) * 9;
+        if ((c[k] ?? 0) >= 4) continue;
+        c[k] = (c[k] ?? 0) + 1;
+        n++;
+      }
+      expect(standardShanten(c)).toBe(referenceStandardShanten(c));
+    }
+  });
 
   it("14枚の向聴数が -1 になるのは和了形のときだけ", () => {
     for (let i = 0; i < 300; i++) {

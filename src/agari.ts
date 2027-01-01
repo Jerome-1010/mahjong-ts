@@ -108,9 +108,73 @@ function extractSets(
   }
 }
 
+const completeCache = new Map<number, boolean>();
+
+/** 1色の枚数の並びがすべて面子（と、needPair なら雀頭1つ）に分けられるか。 */
+function groupComplete(counts: readonly number[], offset: number, numbered: boolean): boolean {
+  const size = numbered ? 9 : 7;
+  let key = numbered ? 1 : 2;
+  let total = 0;
+  for (let i = 0; i < size; i++) {
+    const c = counts[offset + i] ?? 0;
+    key = key * 5 + c;
+    total += c;
+  }
+  if (total % 3 === 1) return false;
+  const cached = completeCache.get(key);
+  if (cached !== undefined) return cached;
+  const work = counts.slice(offset, offset + size);
+  const solve = (needPair: boolean): boolean => {
+    let i = 0;
+    while (i < size && (work[i] ?? 0) === 0) i++;
+    if (i >= size) return !needPair;
+    const c = work[i] ?? 0;
+    if (needPair && c >= 2) {
+      work[i] = c - 2;
+      const ok = solve(false);
+      work[i] = c;
+      if (ok) return true;
+    }
+    if (c >= 3) {
+      work[i] = c - 3;
+      const ok = solve(needPair);
+      work[i] = c;
+      if (ok) return true;
+    }
+    if (numbered && i <= 6 && (work[i + 1] ?? 0) > 0 && (work[i + 2] ?? 0) > 0) {
+      work[i] = c - 1;
+      (work[i + 1] as number)--;
+      (work[i + 2] as number)--;
+      const ok = solve(needPair);
+      work[i] = c;
+      (work[i + 1] as number)++;
+      (work[i + 2] as number)++;
+      if (ok) return true;
+    }
+    return false;
+  };
+  const result = solve(total % 3 === 2);
+  if (completeCache.size > 200_000) completeCache.clear();
+  completeCache.set(key, result);
+  return result;
+}
+
 /** 通常形（4面子1雀頭）で和了っているか。枚数が 3n+2 でなければ false。 */
 export function isStandardAgari(counts: readonly number[]): boolean {
-  return decomposeConcealed(counts).length > 0;
+  let pairGroups = 0;
+  for (let g = 0; g < 4; g++) {
+    let total = 0;
+    for (let i = g * 9; i < Math.min(g * 9 + 9, TILE_KIND_COUNT); i++) total += counts[i] ?? 0;
+    if (total % 3 === 1) return false;
+    if (total % 3 === 2) pairGroups++;
+  }
+  if (pairGroups !== 1) return false;
+  return (
+    groupComplete(counts, 0, true) &&
+    groupComplete(counts, 9, true) &&
+    groupComplete(counts, 18, true) &&
+    groupComplete(counts, 27, false)
+  );
 }
 
 /** 七対子の形か（14枚、異なる7種の対子。4枚使いは認めない）。 */

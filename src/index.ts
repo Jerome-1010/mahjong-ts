@@ -5,6 +5,7 @@ export * from "./dora.js";
 export * from "./errors.js";
 export * from "./fu.js";
 export * from "./furiten.js";
+export * from "./game/game.js";
 export * from "./game/round.js";
 export * from "./game/settlement.js";
 export * from "./game/wall.js";

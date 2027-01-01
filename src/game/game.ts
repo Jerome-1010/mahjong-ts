@@ -1,0 +1,171 @@
+/**
+ * 半荘・東風戦の進行。局を順に作り、終局の判定と最終スコアの計算をする。
+ */
+
+import { MahjongError } from "../errors.js";
+import type { RuleOverrides } from "../rules.js";
+import { EAST } from "../tile.js";
+import { Round, type RoundResult } from "./round.js";
+import { type FinalScore, finalScores, type RoundInfo, SEATS, type Seat } from "./settlement.js";
+import { createRandom, type Random } from "./wall.js";
+
+export interface GameOptions {
+  readonly rules?: RuleOverrides;
+  /** 東風戦か半荘戦か。既定: "hanchan" */
+  readonly length?: "tonpuu" | "hanchan";
+  /** 配給原点。既定: 25000 */
+  readonly startingPoints?: number;
+  /** 返し点。既定: 30000 */
+  readonly returnPoints?: number;
+  /** 順位ウマ（千点単位）。既定: [20, 10, -10, -20] */
+  readonly uma?: readonly [number, number, number, number];
+  /** 誰かの持ち点が0点未満になったら終局する（トビ）。既定: true */
+  readonly bust?: boolean;
+  /**
+   * 最終局の終了時に誰も返し点に達していなければ延長する（西入・サドンデス）。既定: false
+   * 延長後は誰かが返し点に達した時点で終局し、延長の最終局（西4局または南4局）で必ず終わる。
+   */
+  readonly extension?: boolean;
+  /** 最終局（オーラス）で親が和了・聴牌してトップなら終局にする（アガリ止め）。既定: false */
+  readonly agariYame?: boolean;
+  /** 牌山のシャッフルに使う乱数。 */
+  readonly random?: Random;
+  /** 牌山のシャッフルに使うシード。 */
+  readonly seed?: number;
+}
+
+export interface GameRecord {
+  readonly info: RoundInfo;
+  readonly result: RoundResult;
+  /** 局が終わった後の持ち点。 */
+  readonly scores: readonly number[];
+}
+
+/** 1回の対局（東風戦・半荘戦）を管理する。 */
+export class Game {
+  readonly length: "tonpuu" | "hanchan";
+  private readonly options: GameOptions;
+  private readonly random: Random;
+  private readonly scores: number[];
+  private readonly records: GameRecord[] = [];
+  private current: Round;
+  private finished = false;
+  private leftoverSticks = 0;
+
+  constructor(options: GameOptions = {}) {
+    this.options = options;
+    this.length = options.length ?? "hanchan";
+    this.random = options.random ?? createRandom(options.seed ?? Date.now());
+    const start = options.startingPoints ?? 25000;
+    this.scores = [start, start, start, start];
+    this.current = this.createRound({ roundWind: EAST, dealer: 0, honba: 0, riichiSticks: 0 });
+  }
+
+  /** 現在の局。 */
+  get round(): Round {
+    return this.current;
+  }
+
+  /** 終局しているか。 */
+  get isFinished(): boolean {
+    return this.finished;
+  }
+
+  /** 終わった局の記録。 */
+  get history(): readonly GameRecord[] {
+    return this.records;
+  }
+
+  /** 現在の持ち点（進行中の局の供託は含まない）。 */
+  get currentScores(): readonly number[] {
+    return this.finished || this.current.phase === "ended"
+      ? [...this.scores]
+      : [...this.current.currentScores];
+  }
+
+  /**
+   * 現在の局が終わった後に呼び、次の局を始める。終局したら null を返す。
+   */
+  advance(): Round | null {
+    if (this.finished) return null;
+    const result = this.current.result;
+    if (!result) throw new MahjongError("局がまだ終わっていません");
+    const info = this.current.info;
+    const scores = this.current.currentScores;
+    for (const s of SEATS) this.scores[s] = scores[s] as number;
+    this.records.push({ info, result, scores: [...this.scores] });
+
+    const next = result.next;
+    if (this.shouldEnd(info, result, next)) {
+      this.finished = true;
+      this.leftoverSticks = next.riichiSticks;
+      // 残った供託はトップが受け取る
+      if (this.leftoverSticks > 0) {
+        const top = this.ranking()[0] as Seat;
+        this.scores[top] = (this.scores[top] as number) + this.leftoverSticks * 1000;
+      }
+      return null;
+    }
+    this.current = this.createRound(next);
+    return this.current;
+  }
+
+  /** 終局時の順位とスコア。終局前は例外を投げる。 */
+  finalResult(): FinalScore[] {
+    if (!this.finished) throw new MahjongError("まだ終局していません");
+    return finalScores(this.scores, {
+      returnPoints: this.options.returnPoints ?? 30000,
+      startingPoints: this.options.startingPoints ?? 25000,
+      ...(this.options.uma ? { uma: this.options.uma } : {}),
+    });
+  }
+
+  private createRound(info: RoundInfo): Round {
+    return new Round({
+      ...(this.options.rules ? { rules: this.options.rules } : {}),
+      roundWind: info.roundWind,
+      dealer: info.dealer,
+      honba: info.honba,
+      riichiSticks: info.riichiSticks,
+      scores: this.scores,
+      random: this.random,
+    });
+  }
+
+  /** 持ち点の高い順（同点は起家に近い順）。 */
+  private ranking(): Seat[] {
+    return SEATS.slice().sort(
+      (a, b) => (this.scores[b] as number) - (this.scores[a] as number) || a - b,
+    );
+  }
+
+  private shouldEnd(info: RoundInfo, result: RoundResult, next: RoundInfo): boolean {
+    if ((this.options.bust ?? true) && this.scores.some((s) => s < 0)) return true;
+    const returnPoints = this.options.returnPoints ?? 30000;
+    const someoneReached = this.scores.some((s) => s >= returnPoints);
+    const lastIndex = this.length === "tonpuu" ? 0 : 1;
+    const current = info.roundWind - EAST;
+    // 北場の次は東に戻るため、4として扱う
+    const upcoming = next.roundWind === EAST && info.roundWind !== EAST ? 4 : next.roundWind - EAST;
+    const inExtension = current > lastIndex;
+
+    // 延長戦では誰かが返し点に達したら終局
+    if (inExtension && someoneReached) return true;
+
+    // アガリ止め: 最終局で親が連荘し、トップなら終局
+    if (
+      this.options.agariYame &&
+      current === lastIndex &&
+      info.dealer === 3 &&
+      next.dealer === info.dealer &&
+      result.type !== "abortiveDraw" &&
+      this.ranking()[0] === info.dealer
+    ) {
+      return true;
+    }
+
+    if (upcoming <= lastIndex) return false;
+    if (!this.options.extension || someoneReached) return true;
+    return upcoming > lastIndex + 1;
+  }
+}

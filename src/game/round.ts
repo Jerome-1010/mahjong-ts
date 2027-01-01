@@ -396,7 +396,7 @@ export class Round {
     p.melds.push(makeMeld("ankan", tiles));
     this.breakFirstTurnAndIppatsu();
     // 暗槓は即座に槓ドラをめくる
-    this.revealedDora++;
+    if (this.rules.kanDora) this.revealedDora++;
     this.kanOwners.push(seat);
     this.drawRinshan();
   }
@@ -567,6 +567,8 @@ export class Round {
     this.afterMeldCall(seat, from, t);
     this.kanOwners.push(seat);
     this.turn = seat;
+    // 大明槓は打牌後に槓ドラをめくる
+    if (this.rules.kanDora) this.pendingDoraReveal++;
     this.drawRinshan();
   }
 
@@ -577,7 +579,7 @@ export class Round {
       this.recordPassed(this.kakanTile.seat, this.kakanTile.tile);
       this.kakanTile = null;
       // 加槓は打牌後に槓ドラをめくる
-      this.pendingDoraReveal++;
+      if (this.rules.kanDora) this.pendingDoraReveal++;
       this.phaseValue = "discard";
       this.drawRinshan();
       return;
