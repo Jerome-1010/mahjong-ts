@@ -220,6 +220,7 @@ export interface DiscardOption {
 /**
  * 14枚相当の手牌について、各打牌候補の向聴数と受け入れを調べる。
  * 向聴数が小さい順、同じなら受け入れ枚数が多い順に並べて返す。
+ * ただし受け入れが0枚の候補（自分で4枚使っている牌待ちの聴牌など）は、向聴数を1つ多いものとして並べる。
  */
 export function analyzeDiscards(hand: Hand): DiscardOption[] {
   const counts = toCounts(hand.concealed);
@@ -248,9 +249,14 @@ export function analyzeDiscards(hand: Hand): DiscardOption[] {
     counts[d] = (counts[d] ?? 0) + 1;
     options.push({ discard: d, shanten: base, acceptance, acceptanceCount });
   }
+  // 受け入れが0枚の形（純カラの聴牌など）は実質的に1つ手前の向聴数として並べる
+  const effective = (o: DiscardOption) => o.shanten + (o.acceptanceCount === 0 ? 1 : 0);
   return options.sort(
     (a, b) =>
-      a.shanten - b.shanten || b.acceptanceCount - a.acceptanceCount || a.discard - b.discard,
+      effective(a) - effective(b) ||
+      b.acceptanceCount - a.acceptanceCount ||
+      a.shanten - b.shanten ||
+      a.discard - b.discard,
   );
 }
 

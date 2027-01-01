@@ -80,3 +80,14 @@ describe("打牌候補", () => {
     expect(options.at(-1)?.shanten).toBe(1);
   });
 });
+
+describe("純カラの打牌候補", () => {
+  it("受け入れのない聴牌より、受け入れのある1向聴を先に並べる", () => {
+    const options = analyzeDiscards(parseHand("123m456m789m1111p5s"));
+    const first = options[0];
+    expect(first && kindToString(first.discard)).not.toBe("5s");
+    const dead = options.find((o) => kindToString(o.discard) === "5s");
+    expect(dead?.shanten).toBe(0);
+    expect(dead?.acceptanceCount).toBe(0);
+  });
+});

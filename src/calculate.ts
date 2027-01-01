@@ -101,8 +101,17 @@ function validateContext(hand: Hand, ctx: WinContext): void {
   if (ctx.chankan && ctx.tsumo) throw new MahjongError("槍槓はロン和了だけです");
   if (ctx.rinshan && ctx.lastTile) throw new MahjongError("嶺上牌は海底牌になりません");
   if (ctx.chankan && ctx.lastTile) throw new MahjongError("槍槓と河底撈魚は同時に成立しません");
-  if ((ctx.honba ?? 0) < 0 || (ctx.riichiSticks ?? 0) < 0) {
-    throw new MahjongError("本場数と供託本数は0以上です");
+  for (const n of [ctx.honba ?? 0, ctx.riichiSticks ?? 0]) {
+    if (!Number.isInteger(n) || n < 0) throw new MahjongError("本場数と供託本数は0以上の整数です");
+  }
+  if (ctx.firstTurn) {
+    const conflicts =
+      ctx.riichi || ctx.doubleRiichi || ctx.ippatsu || ctx.rinshan || ctx.chankan || ctx.lastTile;
+    if (conflicts) {
+      throw new MahjongError(
+        "第一巡の和了（天和・地和・人和）は立直・一発・嶺上開花・槍槓・海底河底と同時に成立しません",
+      );
+    }
   }
 }
 
@@ -114,7 +123,9 @@ export function completeHand(hand: Hand, ctx: WinContext): Hand {
   const n = effectiveTileCount(hand);
   if (n === 13) return addTile(hand, ctx.winTile);
   if (n === 14) {
-    if (!hand.concealed.some((t) => t.kind === ctx.winTile.kind)) {
+    // 赤5の区別も含めて一致する牌が必要（赤ドラを取りこぼさないため）
+    const w = ctx.winTile;
+    if (!hand.concealed.some((t) => t.kind === w.kind && t.red === w.red)) {
       throw new MahjongError(`手牌に和了牌 ${tileToString(ctx.winTile)} がありません`);
     }
     return hand;

@@ -98,3 +98,30 @@ function calcOk(hand: string, w: string) {
   if (!r.ok) throw new Error(r.message);
   return r;
 }
+
+describe("入力の検証（レビューの指摘）", () => {
+  it("14枚の手牌で赤5を和了牌にするなら、手牌にも赤5が必要", () => {
+    expect(() => calc("34m456p789s123m55p5m", "0m", { riichi: true })).toThrow();
+    const r = win("34m456p789s123m55p0m", "0m", { riichi: true });
+    expect(r.dora.redFives).toBe(1);
+  });
+
+  it("第一巡の和了と立直などの同時指定は例外", () => {
+    expect(() =>
+      calc("123m456p789s1122z", "1z", {
+        tsumo: true,
+        seatWind: EAST,
+        firstTurn: true,
+        riichi: true,
+      }),
+    ).toThrow();
+    expect(() =>
+      calc("123m456p789s1122z", "1z", { tsumo: true, firstTurn: true, lastTile: true }),
+    ).toThrow();
+  });
+
+  it("本場と供託は整数", () => {
+    expect(() => calc("23m456678p234s55s", "1m", { honba: 0.5 })).toThrow();
+    expect(() => calc("23m456678p234s55s", "1m", { riichiSticks: 1.5 })).toThrow();
+  });
+});

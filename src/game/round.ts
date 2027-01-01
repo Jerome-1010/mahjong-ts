@@ -805,7 +805,8 @@ export class Round {
       lastTile: this.remainingTiles <= 0 && !this.rinshan && !chankan,
       rinshan: tsumo && this.rinshan,
       chankan,
-      firstTurn: this.noCalls && (tsumo ? p.draws === 1 : p.draws === 0),
+      // 槓が宣言された時点で第一巡ではなくなる（槍槓は第一巡の和了にならない）
+      firstTurn: this.noCalls && !chankan && (tsumo ? p.draws === 1 : p.draws === 0),
       doraIndicators: this.doraIndicators,
       uraDoraIndicators: this.indicators(5, this.revealedDora),
       honba: this.honba,
