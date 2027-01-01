@@ -13,7 +13,7 @@ import { calculateScore, type ScoreResult } from "../calculate.js";
 import type { WinContext } from "../context.js";
 import { MahjongError } from "../errors.js";
 import { checkFuriten } from "../furiten.js";
-import { type Hand, isMenzen, type Meld, makeMeld, meldKind } from "../hand.js";
+import { type Hand, isKan, isMenzen, type Meld, makeMeld, meldKind } from "../hand.js";
 import { type RuleConfig, type RuleOverrides, resolveRules } from "../rules.js";
 import { basePoints } from "../score.js";
 import { getWaits, isTenpai } from "../shanten.js";
@@ -190,6 +190,8 @@ export class Round {
   private discardCount = 0;
   private lastDiscard: { seat: Seat; tile: Tile } | null = null;
   private kakanTile: { seat: Seat; tile: Tile } | null = null;
+  /** 槍槓の対象が加槓か暗槓（国士無双のみ）か。 */
+  private chankanSource: "kakan" | "ankan" = "kakan";
   private pendingRiichi: Seat | null = null;
   private kanOwners: Seat[] = [];
   private resultValue: RoundResult | null = null;
@@ -397,9 +399,22 @@ export class Round {
     p.concealed = p.concealed.filter((t) => t.kind !== k);
     p.melds.push(makeMeld("ankan", tiles));
     this.breakFirstTurnAndIppatsu();
+    this.kanOwners.push(seat);
+    const shown = tiles[0] as Tile;
+    if (this.rules.kokushiAnkanChankan) {
+      this.kakanTile = { seat, tile: shown };
+      this.chankanSource = "ankan";
+      this.phaseValue = "afterKakan";
+      if (SEATS.some((s) => s !== seat && this.canChankan(s))) return;
+      this.kakanTile = null;
+      this.phaseValue = "discard";
+    }
+    this.completeAnkan();
+  }
+
+  private completeAnkan(): void {
     // 暗槓は即座に槓ドラをめくる
     if (this.rules.kanDora) this.revealedDora++;
-    this.kanOwners.push(seat);
     this.drawRinshan();
   }
 
@@ -476,6 +491,7 @@ export class Round {
     p.melds[meldIndex] = makeMeld("kakan", [...pon.tiles, added]);
     this.breakFirstTurnAndIppatsu();
     this.kakanTile = { seat, tile: added };
+    this.chankanSource = "kakan";
     this.kanOwners.push(seat);
     this.phaseValue = "afterKakan";
   }
@@ -500,10 +516,10 @@ export class Round {
   /** 打牌（または加槓）に対して各プレイヤーができる行動。 */
   availableCalls(): CallOptions[] {
     if (this.phaseValue === "afterKakan" && this.kakanTile) {
-      const { seat: from, tile: t } = this.kakanTile;
+      const { seat: from } = this.kakanTile;
       return SEATS.filter((s) => s !== from).map((s) => ({
         seat: s,
-        ron: this.canRon(s, t, true),
+        ron: this.canChankan(s),
         pon: false,
         minkan: false,
         chi: [],
@@ -545,7 +561,8 @@ export class Round {
     );
     const winners = this.rules.allowMultipleRon ? ordered : ordered.slice(0, 1);
     const wins: RoundWin[] = winners.map((seat) => {
-      if (!this.canRon(seat, source.tile, chankan)) {
+      const allowed = chankan ? this.canChankan(seat) : this.canRon(seat, source.tile, false);
+      if (!allowed) {
         throw new MahjongError(`席${seat}はロンできません`);
       }
       const score = this.evaluate(seat, source.tile, false, chankan);
@@ -615,9 +632,13 @@ export class Round {
       // 槍槓の見逃しもフリテンになる
       this.recordPassed(this.kakanTile.seat, this.kakanTile.tile);
       this.kakanTile = null;
+      this.phaseValue = "discard";
+      if (this.chankanSource === "ankan") {
+        this.completeAnkan();
+        return;
+      }
       // 加槓は打牌後に槓ドラをめくる
       if (this.rules.kanDora) this.pendingDoraReveal++;
-      this.phaseValue = "discard";
       this.drawRinshan();
       return;
     }
@@ -710,13 +731,19 @@ export class Round {
     const exposed = p.melds.filter((m) => m.type !== "chi").map(meldKind);
     if (isDragon(t.kind) && exposed.filter(isDragon).length === 3) p.pao = from;
     if (isWind(t.kind) && exposed.filter(isWind).length === 4) p.pao = from;
+    if (this.rules.paoSuukantsu && p.melds.filter(isKan).length === 4) p.pao = from;
   }
 
   private paoOf(seat: Seat, score: ScoreResult): { pao?: Seat; paoYakuman?: number } {
     const pao = this.player(seat).pao;
     if (pao === undefined) return {};
     const paoYakuman = score.yaku
-      .filter((y) => y.id === "daisangen" || y.id === "daisuushii")
+      .filter(
+        (y) =>
+          y.id === "daisangen" ||
+          y.id === "daisuushii" ||
+          (y.id === "suukantsu" && this.rules.paoSuukantsu),
+      )
       .reduce((sum, y) => sum + y.yakuman, 0);
     return paoYakuman > 0 ? { pao, paoYakuman } : {};
   }
@@ -731,6 +758,16 @@ export class Round {
       p.passed.push(t.kind);
       if (p.riichi) p.passedAfterRiichi.push(t.kind);
     }
+  }
+
+  /** 加槓（または国士無双に限り暗槓）に対して槍槓できるか。 */
+  private canChankan(seat: Seat): boolean {
+    if (!this.kakanTile) return false;
+    const t = this.kakanTile.tile;
+    if (!this.canRon(seat, t, true)) return false;
+    if (this.chankanSource === "kakan") return true;
+    const score = this.evaluate(seat, t, false, true);
+    return score.ok && score.form.form === "kokushi";
   }
 
   private canRon(seat: Seat, t: Tile, chankan: boolean): boolean {

@@ -387,3 +387,44 @@ describe("包", () => {
     expect(r.deltas).toEqual([-16000, 32000, 0, -16000]);
   });
 });
+
+describe("国士無双の暗槓槍槓", () => {
+  const hands = [
+    "1111m257p36s2345z",
+    "99m19p19s1234567z",
+    "22468m2468p2468s",
+    "35677m3577p3577s",
+  ] as [string, string, string, string];
+
+  it("国士無双なら暗槓を槍槓できる", () => {
+    const round = new Round({ wall: makeWall({ hands, draws: "8p" }) });
+    round.draw();
+    round.ankan("1m");
+    expect(round.phase).toBe("afterKakan");
+    expect(round.availableCalls().find((c) => c.seat === 1)?.ron).toBe(true);
+    const r = round.ron(1);
+    expect(r.deltas).toEqual([-32000, 32000, 0, 0]);
+  });
+
+  it("ルールで認めなければそのまま嶺上牌をツモる", () => {
+    const round = new Round({
+      wall: makeWall({ hands, draws: "8p" }),
+      rules: { kokushiAnkanChankan: false },
+    });
+    round.draw();
+    round.ankan("1m");
+    expect(round.phase).toBe("discard");
+  });
+
+  it("国士無双でない手は暗槓を槍槓できない", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: ["1111m257p36s2345z", "23m456678p234s55s", hands[2], hands[3]],
+        draws: "8p",
+      }),
+    });
+    round.draw();
+    round.ankan("1m");
+    expect(round.phase).toBe("discard");
+  });
+});

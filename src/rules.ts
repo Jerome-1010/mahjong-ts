@@ -62,6 +62,10 @@ export interface RuleConfig {
   readonly riichiMinRemainingTiles: number;
   /** 大三元・大四喜の包（責任払い）を採用するか。既定: true */
   readonly pao: boolean;
+  /** 四槓子の包（4つ目の槓を大明槓させた人が責任払い）を採用するか。既定: false */
+  readonly paoSuukantsu: boolean;
+  /** 国士無双に限り、暗槓に対する槍槓を認めるか。既定: true */
+  readonly kokushiAnkanChankan: boolean;
 }
 
 export const DEFAULT_RULES: RuleConfig = {
@@ -93,6 +97,8 @@ export const DEFAULT_RULES: RuleConfig = {
   riichiMinPoints: 1000,
   riichiMinRemainingTiles: 4,
   pao: true,
+  paoSuukantsu: false,
+  kokushiAnkanChankan: true,
 };
 
 /** 一部だけ指定した設定を既定値と合わせる。 */
