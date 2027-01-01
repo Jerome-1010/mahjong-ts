@@ -180,3 +180,35 @@ describe("点数計算の整合性", () => {
     expect(scored).toBeGreaterThan(200);
   });
 });
+
+describe("打牌候補の受け入れ", () => {
+  it("どの打牌でも、受け入れは34種すべてを試したときと一致する", async () => {
+    const { analyzeDiscards, Round, shanten } = await import("../src/index.js");
+    for (let seed = 1; seed <= 60; seed++) {
+      const round = new Round({ seed });
+      round.draw();
+      const hand = round.handOf(round.currentSeat);
+      for (const option of analyzeDiscards(hand)) {
+        const rest = [...hand.concealed];
+        rest.splice(
+          rest.findIndex((t) => t.kind === option.discard),
+          1,
+        );
+        const base = shanten({ concealed: rest, melds: hand.melds });
+        expect(option.shanten).toBe(base);
+        const used = new Array<number>(34).fill(0);
+        for (const t of hand.concealed) used[t.kind] = (used[t.kind] ?? 0) + 1;
+        const expected: number[] = [];
+        for (let k = 0; k < 34; k++) {
+          if ((used[k] ?? 0) >= 4) continue;
+          const after = shanten({
+            concealed: [...rest, { kind: k, red: false }],
+            melds: hand.melds,
+          });
+          if (after < base) expected.push(k);
+        }
+        expect(option.acceptance).toEqual(expected);
+      }
+    }
+  });
+});

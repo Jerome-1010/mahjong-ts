@@ -111,25 +111,39 @@ function groupCombos(counts: readonly number[], offset: number, numbered: boolea
  */
 export function standardShanten(counts: readonly number[], meldCount = 0): number {
   const maxSets = 4 - meldCount;
-  const groups = [
-    groupCombos(counts, 0, true),
-    groupCombos(counts, 9, true),
-    groupCombos(counts, 18, true),
-    groupCombos(counts, 27, false),
-  ];
+  const g0 = groupCombos(counts, 0, true);
+  const g1 = groupCombos(counts, 9, true);
+  const g2 = groupCombos(counts, 18, true);
+  const g3 = groupCombos(counts, 27, false);
   let best = 8 - meldCount * 2;
-  const combine = (g: number, m: number, t: number, pairUsed: boolean): void => {
-    if (g === groups.length) {
-      const sets = Math.min(m, maxSets);
-      const s = 8 - 2 * (sets + meldCount) - Math.min(t, maxSets - sets) - (pairUsed ? 1 : 0);
-      if (s < best) best = s;
-      return;
+  // 4色の組み合わせを、雀頭をどの色から取るか（取らないか）で分けて調べる
+  for (let pairGroup = -1; pairGroup < 4; pairGroup++) {
+    const l0 = pairGroup === 0 ? g0.withPair : g0.withoutPair;
+    const l1 = pairGroup === 1 ? g1.withPair : g1.withoutPair;
+    const l2 = pairGroup === 2 ? g2.withPair : g2.withoutPair;
+    const l3 = pairGroup === 3 ? g3.withPair : g3.withoutPair;
+    const pair = pairGroup >= 0 ? 1 : 0;
+    for (let i0 = 0; i0 < l0.length; i0++) {
+      const a = l0[i0] as Combo;
+      for (let i1 = 0; i1 < l1.length; i1++) {
+        const b = l1[i1] as Combo;
+        for (let i2 = 0; i2 < l2.length; i2++) {
+          const c = l2[i2] as Combo;
+          const m3 = a.m + b.m + c.m;
+          const t3 = a.t + b.t + c.t;
+          for (let i3 = 0; i3 < l3.length; i3++) {
+            const d = l3[i3] as Combo;
+            const m = m3 + d.m;
+            const t = t3 + d.t;
+            const sets = m < maxSets ? m : maxSets;
+            const rest = maxSets - sets;
+            const v = 8 - 2 * (sets + meldCount) - (t < rest ? t : rest) - pair;
+            if (v < best) best = v;
+          }
+        }
+      }
     }
-    const group = groups[g] as GroupCombos;
-    for (const c of group.withoutPair) combine(g + 1, m + c.m, t + c.t, pairUsed);
-    if (!pairUsed) for (const c of group.withPair) combine(g + 1, m + c.m, t + c.t, true);
-  };
-  combine(0, 0, 0, false);
+  }
   return best;
 }
 
@@ -233,18 +247,32 @@ export function analyzeDiscards(hand: Hand): DiscardOption[] {
   for (let d = 0; d < TILE_KIND_COUNT; d++) {
     if ((counts[d] ?? 0) === 0) continue;
     counts[d] = (counts[d] ?? 0) - 1;
-    const base = shantenOf(counts);
+    const standard = standardShanten(counts, m);
+    const chiitoitsu = chiitoitsuShanten(counts, m);
+    const kokushi = kokushiShanten(counts, m);
+    const base = Math.min(standard, chiitoitsu, kokushi);
+    const kinds = counts.reduce((n, c) => n + (c > 0 ? 1 : 0), 0);
     const acceptance: TileKind[] = [];
     let acceptanceCount = 0;
     for (let k = 0; k < TILE_KIND_COUNT; k++) {
       const remaining = 4 - (visible[k] ?? 0);
       if (remaining <= 0) continue;
-      counts[k] = (counts[k] ?? 0) + 1;
-      if (shantenOf(counts) < base) {
+      let after: number;
+      if (isIsolated(counts, k)) {
+        // 手牌のどの牌とも面子・搭子・対子にならない牌は通常形の向聴数を変えない。
+        // 七対子は種類が7未満なら、国士無双は新しい幺九牌なら1つ進む
+        const c = chiitoitsu - (kinds < 7 ? 1 : 0);
+        const y = YAOCHU_SET.has(k) ? kokushi - 1 : kokushi;
+        after = Math.min(standard, c, y);
+      } else {
+        counts[k] = (counts[k] ?? 0) + 1;
+        after = shantenOf(counts);
+        counts[k] = (counts[k] ?? 0) - 1;
+      }
+      if (after < base) {
         acceptance.push(k);
         acceptanceCount += remaining;
       }
-      counts[k] = (counts[k] ?? 0) - 1;
     }
     counts[d] = (counts[d] ?? 0) + 1;
     options.push({ discard: d, shanten: base, acceptance, acceptanceCount });
@@ -258,6 +286,21 @@ export function analyzeDiscards(hand: Hand): DiscardOption[] {
       a.shanten - b.shanten ||
       a.discard - b.discard,
   );
+}
+
+const YAOCHU_SET: ReadonlySet<TileKind> = new Set(YAOCHU_KINDS);
+
+/** 手牌に同じ牌がなく、数牌なら前後2つ以内に同じ色の牌もない（面子・搭子・対子にならない）か。 */
+function isIsolated(counts: readonly number[], k: TileKind): boolean {
+  if ((counts[k] ?? 0) > 0) return false;
+  if (k >= 27) return true;
+  const n = k % 9;
+  for (let dn = -2; dn <= 2; dn++) {
+    if (dn === 0) continue;
+    const j = n + dn;
+    if (j >= 0 && j < 9 && (counts[k + dn] ?? 0) > 0) return false;
+  }
+  return true;
 }
 
 /** 牌の配列から向聴数を計算する簡易関数（副露なし）。 */

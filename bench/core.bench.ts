@@ -26,9 +26,19 @@ describe("向聴数", () => {
   });
 });
 
+// 配牌直後（親の第一ツモ後）の手を100個用意する
+const dealtHands = Array.from({ length: 100 }, (_, i) => {
+  const round = new Round({ seed: i + 1 });
+  round.draw();
+  return round.handOf(round.currentSeat);
+});
+
 describe("打牌候補", () => {
   bench("14枚の手の全打牌候補", () => {
     analyzeDiscards(discardHand);
+  });
+  bench("配牌直後の手100個の全打牌候補", () => {
+    for (const h of dealtHands) analyzeDiscards(h);
   });
 });
 
