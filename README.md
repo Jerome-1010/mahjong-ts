@@ -94,6 +94,8 @@ python3 -m http.server 8000
 # http://localhost:8000/playground/game.html （対局）を開く
 ```
 
+GitHub Pages に置くファイル一式は `npm run site` で site/ に集まります。公開用のワークフロー（`.github/workflows/pages.yaml`）もありますが、使うには Pages を有効にする必要があります（迷ったことリストの I）。
+
 ### 点数計算
 
 ```ts

@@ -22,7 +22,7 @@ const expected: Record<string, string[]> = {
   "06-rules.mjs": ["既定:         30符4翻 7700", "切り上げ満貫: 4翻 満貫 8000", "三麻折半:"],
 };
 
-describe("examples/ のスクリプト", () => {
+describe("examples/ のスクリプトとページ一式", () => {
   beforeAll(() => {
     execFileSync("npm", ["run", "build"], { cwd: root, stdio: "ignore" });
   }, 120_000);
@@ -38,4 +38,20 @@ describe("examples/ のスクリプト", () => {
       for (const line of lines) expect(out).toContain(line);
     });
   }
+
+  it("GitHub Pages に置くページ一式を site/ に集められる", async () => {
+    const { existsSync, readFileSync, rmSync } = await import("node:fs");
+    execFileSync(process.execPath, ["scripts/site.mjs"], { cwd: root, stdio: "ignore" });
+    for (const f of [
+      "index.html",
+      "dist/index.js",
+      "playground/game.html",
+      "playground/index.html",
+    ]) {
+      expect(existsSync(`${root}site/${f}`)).toBe(true);
+    }
+    const page = readFileSync(`${root}site/playground/game.html`, "utf8");
+    expect(page).toContain('"../dist/index.js"');
+    rmSync(`${root}site`, { recursive: true, force: true });
+  });
 });

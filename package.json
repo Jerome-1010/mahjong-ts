@@ -50,7 +50,8 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "bench": "vitest bench --run",
     "prepare": "npm run build",
-    "prepublishOnly": "npm run check"
+    "prepublishOnly": "npm run check",
+    "site": "npm run build && node scripts/site.mjs"
   },
   "engines": {
     "node": ">=20"
