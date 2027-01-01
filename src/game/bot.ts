@@ -146,34 +146,71 @@ function botDiscardPhase(round: Round, botOptions: BotOptions): void {
 }
 
 function botCallPhase(round: Round, config: BotConfig): void {
+  resolveCalls(round, (seat) => botCallDecision(round, seat, optionsFor(config, seat)));
+}
+
+/** 打牌（または加槓・暗槓）に対して、ある席がする行動。null は見送り。 */
+export type CallDecision =
+  | { readonly type: "ron" }
+  | { readonly type: "pon" }
+  | { readonly type: "minkan" }
+  | { readonly type: "chi"; readonly tiles: readonly [Tile, Tile] }
+  | null;
+
+/**
+ * ボットの方針で、ある席が鳴くかどうかを決める（実行はしない）。
+ * ロンできれば必ずロンし、ポン・チーは役牌か、向聴数が進んで役が見込めるときだけする。
+ */
+export function botCallDecision(round: Round, seat: Seat, options: BotOptions = {}): CallDecision {
+  const call = round.availableCalls().find((c) => c.seat === seat);
+  if (!call) return null;
+  if (call.ron) return { type: "ron" };
+  const discard = round.lastDiscarded;
+  if (round.phase !== "afterDiscard" || !discard) return null;
+  const level = options.level ?? "standard";
+  if (call.pon) {
+    const yakuhai = isYakuhai(round, seat, discard.tile.kind);
+    if (yakuhai || (level !== "basic" && worthCalling(round, seat, "pon", discard.tile))) {
+      return { type: "pon" };
+    }
+  }
+  if (call.chi.length > 0 && level !== "basic") {
+    const pair = call.chi.find((p) => worthCalling(round, seat, "chi", discard.tile, p));
+    if (pair) return { type: "chi", tiles: pair };
+  }
+  return null;
+}
+
+/**
+ * 各席の行動を優先順位（ロン > ポン・大明槓 > チー）に従って実行する。誰も行動しなければ見送る。
+ * 人が打つ席とボットの席が混ざるときに使う（人の席は decide で人の選択を返す）。
+ */
+export function resolveCalls(round: Round, decide: (seat: Seat) => CallDecision): void {
   const calls = round.availableCalls();
-  const ron = calls.filter((c) => c.ron).map((c) => c.seat);
+  const decisions = new Map(calls.map((c) => [c.seat, decide(c.seat)]));
+  const ron = calls
+    .filter((c) => c.ron && decisions.get(c.seat)?.type === "ron")
+    .map((c) => c.seat);
   if (ron.length > 0) {
     round.ron(ron);
     return;
   }
-  const discard = round.lastDiscarded;
-  if (round.phase === "afterDiscard" && discard) {
-    // ポン（役牌・有効な鳴き）を先に、チーを後に調べる
-    for (const c of calls) {
-      if (!c.pon) continue;
-      const kind = discard.tile.kind;
-      const yakuhai = isYakuhai(round, c.seat, kind);
-      const level = optionsFor(config, c.seat).level ?? "standard";
-      if (yakuhai || (level !== "basic" && worthCalling(round, c.seat, "pon", discard.tile))) {
-        round.pon(c.seat);
-        return;
-      }
+  for (const c of calls) {
+    const d = decisions.get(c.seat);
+    if (d?.type === "minkan" && c.minkan) {
+      round.minkan(c.seat);
+      return;
     }
-    for (const c of calls) {
-      if (c.chi.length === 0 || (optionsFor(config, c.seat).level ?? "standard") === "basic") {
-        continue;
-      }
-      const pair = c.chi.find((p) => worthCalling(round, c.seat, "chi", discard.tile, p));
-      if (pair) {
-        round.chi(c.seat, pair);
-        return;
-      }
+    if (d?.type === "pon" && c.pon) {
+      round.pon(c.seat);
+      return;
+    }
+  }
+  for (const c of calls) {
+    const d = decisions.get(c.seat);
+    if (d?.type === "chi" && c.chi.length > 0) {
+      round.chi(c.seat, d.tiles);
+      return;
     }
   }
   round.pass();

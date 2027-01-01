@@ -5,14 +5,18 @@
  */
 
 import { formatRoundResult } from "./format.js";
-import { botStep } from "./game/bot.js";
+import {
+  resolveCalls as applyCalls,
+  botCallDecision,
+  botStep,
+  type CallDecision,
+} from "./game/bot.js";
 import { Game } from "./game/game.js";
 import type { Round } from "./game/round.js";
 import { roundName, type Seat, seatsOf, seatWindOf } from "./game/settlement.js";
 import { handToString, meldToString } from "./hand.js";
 import { analyzeDiscards, getWaits } from "./shanten.js";
 import {
-  isDragon,
   kindToString,
   parseTile,
   sortTiles,
@@ -231,47 +235,16 @@ async function resolveCalls(io: GameIO, round: Round, human: Seat): Promise<void
     if (humanChoice === "minkan" && !mine.minkan) humanChoice = null;
   }
 
-  // ロンが最優先。ボットはロンできれば必ずロンする
-  const ron = calls
-    .filter((c) => (c.seat === human ? humanChoice === "ron" : c.ron))
-    .map((c) => c.seat);
-  if (ron.length > 0) {
-    round.ron(ron);
-    return;
+  let chiTiles = mine?.chi[0];
+  if (humanChoice === "chi" && mine && mine.chi.length > 1) {
+    const labels = mine.chi.map((o, i) => `${i + 1}=${tilesToString([...o])}`).join("、");
+    const input = await ask(io, `どの組み合わせでチーしますか（${labels}）> `);
+    chiTiles = mine.chi[Number(input) - 1] ?? mine.chi[0];
   }
-  if (!kakan) {
-    if (humanChoice === "pon") {
-      round.pon(human);
-      return;
-    }
-    if (humanChoice === "minkan") {
-      round.minkan(human);
-      return;
-    }
-    // ボットは役牌だけポンする
-    const discard = round.lastDiscarded;
-    for (const c of calls) {
-      if (c.seat === human || !c.pon || !discard) continue;
-      const k = discard.tile.kind;
-      if (
-        isDragon(k) ||
-        k === seatWindOf(c.seat, round.dealer, round.playerCount) ||
-        k === round.roundWind
-      ) {
-        round.pon(c.seat);
-        return;
-      }
-    }
-    if (humanChoice === "chi" && mine) {
-      let option = mine.chi[0];
-      if (mine.chi.length > 1) {
-        const labels = mine.chi.map((o, i) => `${i + 1}=${tilesToString([...o])}`).join("、");
-        const input = await ask(io, `どの組み合わせでチーしますか（${labels}）> `);
-        option = mine.chi[Number(input) - 1] ?? mine.chi[0];
-      }
-      round.chi(human, option);
-      return;
-    }
-  }
-  round.pass();
+  // ボットは標準の方針で鳴く（ロンは必ず）。優先順位はロン > ポン・カン > チー
+  applyCalls(round, (seat): CallDecision => {
+    if (seat !== human) return botCallDecision(round, seat);
+    if (humanChoice === "chi") return chiTiles ? { type: "chi", tiles: chiTiles } : null;
+    return humanChoice ? { type: humanChoice } : null;
+  });
 }
