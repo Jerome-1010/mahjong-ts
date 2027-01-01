@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
+    // ボット対局や全探索との検算は、カバレッジ計測時や CI で時間がかかる
+    testTimeout: 30_000,
     coverage: {
       include: ["src/**/*.ts"],
     },

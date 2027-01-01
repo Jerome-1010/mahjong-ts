@@ -140,32 +140,58 @@ export class Game {
   }
 
   private shouldEnd(info: RoundInfo, result: RoundResult, next: RoundInfo): boolean {
-    if ((this.options.bust ?? true) && this.scores.some((s) => s < 0)) return true;
-    const returnPoints = this.options.returnPoints ?? 30000;
-    const someoneReached = this.scores.some((s) => s >= returnPoints);
-    const lastIndex = this.length === "tonpuu" ? 0 : 1;
-    const current = info.roundWind - EAST;
-    // 北場の次は東に戻るため、4として扱う
-    const upcoming = next.roundWind === EAST && info.roundWind !== EAST ? 4 : next.roundWind - EAST;
-    const inExtension = current > lastIndex;
-
-    // 延長戦では誰かが返し点に達したら終局
-    if (inExtension && someoneReached) return true;
-
-    // アガリ止め: 最終局で親が連荘し、トップなら終局
-    if (
-      this.options.agariYame &&
-      current === lastIndex &&
-      info.dealer === 3 &&
-      next.dealer === info.dealer &&
-      result.type !== "abortiveDraw" &&
-      this.ranking()[0] === info.dealer
-    ) {
-      return true;
-    }
-
-    if (upcoming <= lastIndex) return false;
-    if (!this.options.extension || someoneReached) return true;
-    return upcoming > lastIndex + 1;
+    return isGameOver({
+      scores: this.scores,
+      info,
+      next,
+      abortive: result.type === "abortiveDraw",
+      length: this.length,
+      returnPoints: this.options.returnPoints ?? 30000,
+      bust: this.options.bust ?? true,
+      extension: this.options.extension ?? false,
+      agariYame: this.options.agariYame ?? false,
+    });
   }
+}
+
+export interface GameOverInput {
+  /** 局が終わった後の持ち点。 */
+  readonly scores: readonly number[];
+  /** 終わった局。 */
+  readonly info: RoundInfo;
+  /** 次の局（`nextRound` の結果）。 */
+  readonly next: RoundInfo;
+  /** 終わった局が途中流局か。 */
+  readonly abortive: boolean;
+  readonly length: "tonpuu" | "hanchan";
+  readonly returnPoints: number;
+  readonly bust: boolean;
+  readonly extension: boolean;
+  readonly agariYame: boolean;
+}
+
+/** 局が終わった時点で終局するかどうかを判定する。 */
+export function isGameOver(input: GameOverInput): boolean {
+  const { scores, info, next } = input;
+  if (input.bust && scores.some((s) => s < 0)) return true;
+  const someoneReached = scores.some((s) => s >= input.returnPoints);
+  const lastIndex = input.length === "tonpuu" ? 0 : 1;
+  const current = info.roundWind - EAST;
+  // 北場の次は東に戻るため、4として扱う
+  const upcoming = next.roundWind === EAST && info.roundWind !== EAST ? 4 : next.roundWind - EAST;
+  const inExtension = current > lastIndex;
+
+  // 延長戦では誰かが返し点に達したら終局
+  if (inExtension && someoneReached) return true;
+
+  // アガリ止め: 最終局で親が連荘し、単独トップなら終局
+  if (input.agariYame && current === lastIndex && info.dealer === 3 && next.dealer === 3) {
+    const dealerScore = scores[3] ?? 0;
+    const top = scores.every((s, i) => i === 3 || s < dealerScore);
+    if (!input.abortive && top) return true;
+  }
+
+  if (upcoming <= lastIndex) return false;
+  if (!input.extension || someoneReached) return true;
+  return upcoming > lastIndex + 1;
 }
