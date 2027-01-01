@@ -235,6 +235,10 @@ src/
 test/           Vitest のテスト（例題、点数表、乱数手牌の整合性、ボット同士の対局）
 ```
 
+## 変更履歴
+
+[CHANGELOG.md](CHANGELOG.md) を参照してください。
+
 ## ライセンス
 
 MIT
