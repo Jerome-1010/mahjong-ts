@@ -1,0 +1,86 @@
+/**
+ * ブラウザと同じ DOM（jsdom）でページを組み立て、本物の要素・フォーム・クリックで動かす。
+ * 見た目（レイアウト）は確かめられないが、DOM の使い方の誤りはここで見つかる。
+ */
+import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error JavaScript のファイルなので型宣言がない
+import { mountGame } from "../playground/game.js";
+// @ts-expect-error JavaScript のファイルなので型宣言がない
+import { mount } from "../playground/logic.js";
+import * as api from "../src/index.js";
+
+/** ページの HTML を読み、モジュールの script を除いて DOM にする。 */
+function load(file: string): Document {
+  const html = readFileSync(new URL(`../playground/${file}`, import.meta.url), "utf8").replace(
+    /<script type="module">[\s\S]*?<\/script>/,
+    "",
+  );
+  return new JSDOM(html).window.document;
+}
+
+describe("点数計算のページ（jsdom）", () => {
+  it("本物のフォームから読み取り、牌のボタンとラジオボタンで入力できる", () => {
+    const doc = load("index.html");
+    mount(doc, api);
+    const result = doc.getElementById("result") as HTMLElement;
+    expect(result.textContent).toContain("跳満 3000-6000");
+    const form = doc.getElementById("form") as HTMLFormElement;
+    const hand = form.elements.namedItem("hand") as HTMLInputElement;
+    const palette = doc.getElementById("palette") as HTMLElement;
+    expect(palette.querySelectorAll("button")).toHaveLength(37);
+    (doc.getElementById("clear") as HTMLButtonElement).click();
+    expect(hand.value).toBe("");
+    const press = (n: string) =>
+      (palette.querySelector(`button[title="${n}"]`) as HTMLButtonElement).click();
+    for (const n of ["1m", "2m", "3m", "4p", "5p", "6p", "7s", "8s", "9s", "1z", "1z", "1z", "2z"])
+      press(n);
+    expect(hand.value).toBe("123m456p789s1112z");
+    // ラジオボタンで和了牌に切り替える
+    (form.querySelector('input[name="target"][value="win"]') as HTMLInputElement).checked = true;
+    press("2z");
+    expect((form.elements.namedItem("win") as HTMLInputElement).value).toBe("2z");
+    expect(result.textContent).toContain("Yaku (English)");
+    expect((doc.getElementById("preview") as HTMLElement).textContent?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("対局のページ（jsdom）", () => {
+  it("本物のボタンのクリックだけで東風戦を最後まで打てる", () => {
+    const doc = load("game.html");
+    const page = mountGame(doc, api, { seed: 11, length: "tonpuu" });
+    const byId = (id: string) => doc.getElementById(id) as HTMLElement;
+    expect(byId("status").textContent).toContain("東1局");
+    const actionButtons = () => [...byId("actions").querySelectorAll("button")];
+    const find = (label: string) => actionButtons().find((b) => b.textContent?.startsWith(label));
+    for (let i = 0; i < 5000 && page.game.mode !== "gameEnd"; i++) {
+      const mode = page.game.mode;
+      if (mode === "discard") {
+        const tsumo = find("ツモ");
+        if (tsumo) tsumo.click();
+        else {
+          const tiles = [...byId("hand").querySelectorAll("button")].filter((b) => !b.disabled);
+          (tiles.at(-1) as HTMLButtonElement).click();
+        }
+      } else if (mode === "call") {
+        (find("ロン") ?? (find("見送る") as HTMLButtonElement)).click();
+      } else {
+        (find("次の局へ") as HTMLButtonElement).click();
+      }
+    }
+    expect(page.game.mode).toBe("gameEnd");
+    expect(byId("log").textContent).toContain("終局");
+  });
+
+  it("切れない牌のボタンは押せない", () => {
+    const doc = load("game.html");
+    const page = mountGame(doc, api, { seed: 2, length: "tonpuu" });
+    expect(page.game.mode).toBe("discard");
+    const hand = doc.getElementById("hand") as HTMLElement;
+    const before = page.game.round.actions.length;
+    const disabled = [...hand.querySelectorAll("button")].filter((b) => b.disabled);
+    for (const b of disabled) b.click();
+    expect(page.game.round.actions.length).toBe(before);
+  });
+});
