@@ -198,3 +198,37 @@ describe("人和の扱い", () => {
     expect(r.han).toBe(7);
   });
 });
+
+describe("大車輪（ローカル役満）", () => {
+  it("既定では採用せず、二盃口・清一色などで数える", () => {
+    const r = win("2233445566778p", "8p", { riichi: true });
+    expect(r.yaku.some((y) => y.id === "daisharin")).toBe(false);
+    expect(yakuIds(r)).toContain("ryanpeikou");
+    expect(yakuIds(r)).toContain("chinitsu");
+  });
+
+  it("採用すると役満になる", () => {
+    const r = win("2233445566778p", "8p", {}, { daisharin: "pinzu" });
+    expect(yakuIds(r)).toEqual(["daisharin"]);
+    expect(r.payment.total).toBe(32000);
+  });
+
+  it("pinzu 設定では萬子の形は役満にならない", () => {
+    const r = win("2233445566778m", "8m", {}, { daisharin: "pinzu" });
+    expect(r.yaku.some((y) => y.yakuman > 0)).toBe(false);
+  });
+
+  it("allSuits 設定では萬子の大数隣・索子の大竹林も役満", () => {
+    expect(yakuIds(win("2233445566778m", "8m", {}, { daisharin: "allSuits" }))).toEqual([
+      "daisuurin",
+    ]);
+    expect(yakuIds(win("2233445566778s", "8s", {}, { daisharin: "allSuits" }))).toEqual([
+      "daichikurin",
+    ]);
+  });
+
+  it("1や9を含む七対子は大車輪ではない", () => {
+    const r = win("1122334455667p", "7p", {}, { daisharin: "allSuits" });
+    expect(r.yaku.some((y) => y.yakuman > 0)).toBe(false);
+  });
+});

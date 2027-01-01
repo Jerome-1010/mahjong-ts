@@ -45,6 +45,12 @@ export interface RuleConfig {
    * - "yakuman": 役満
    */
   readonly renhou: "none" | "mangan" | "manganFixed" | "yakuman";
+  /**
+   * 大車輪（2〜8の筒子の七対子）を役満にするか。既定: "none"（採用しない。二盃口・清一色などで数える）
+   * - "pinzu": 筒子の大車輪だけ
+   * - "allSuits": 萬子の大数隣・索子の大竹林も役満
+   */
+  readonly daisharin: "none" | "pinzu" | "allSuits";
   /** 緑一色に發が必要か。既定: false（發なしでも成立） */
   readonly ryuuiisouRequiresHatsu: boolean;
   /** 1本場あたりの加算点（ロンの場合の合計）。既定: 300 */
@@ -105,6 +111,7 @@ export const DEFAULT_RULES: RuleConfig = {
   doubleWindPairFu: 4,
   pinfuTsumo: true,
   renhou: "none",
+  daisharin: "none",
   ryuuiisouRequiresHatsu: false,
   honbaPoints: 300,
   kanDora: true,

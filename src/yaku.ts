@@ -75,7 +75,11 @@ export type YakuId =
   | "daisuushii"
   | "suukantsu"
   | "chuuren"
-  | "junseiChuuren";
+  | "junseiChuuren"
+  // ローカル役満（設定で採用したときだけ）
+  | "daisharin"
+  | "daisuurin"
+  | "daichikurin";
 
 export const YAKU_NAMES: Record<YakuId, string> = {
   riichi: "立直",
@@ -125,6 +129,9 @@ export const YAKU_NAMES: Record<YakuId, string> = {
   suukantsu: "四槓子",
   chuuren: "九蓮宝燈",
   junseiChuuren: "純正九蓮宝燈",
+  daisharin: "大車輪",
+  daisuurin: "大数隣",
+  daichikurin: "大竹林",
 };
 
 export interface Yaku {
@@ -245,7 +252,11 @@ function detectYakuman(f: Facts): Yaku[] {
     }
     return result;
   }
-  if (form.form === "chiitoitsu") return result;
+  if (form.form === "chiitoitsu") {
+    const local = detectDaisharin(f);
+    if (local) result.push(local);
+    return result;
+  }
 
   const mentsu = form.mentsu;
   const triplets = mentsu.filter(isTriplet);
@@ -271,6 +282,26 @@ function detectYakuman(f: Facts): Yaku[] {
   const chuuren = detectChuuren(f);
   if (chuuren) result.push(chuuren);
   return result;
+}
+
+/**
+ * 大車輪（2〜8の筒子の七対子）と、萬子の大数隣・索子の大竹林。
+ * rules.daisharin が "pinzu" なら大車輪だけ、"allSuits" なら3種すべてを役満にする。
+ */
+function detectDaisharin(f: Facts): Yaku | null {
+  if (f.rules.daisharin === "none" || !noMelds(f)) return null;
+  const counts = f.concealedCounts;
+  const ids: Record<string, YakuId> = { m: "daisuurin", p: "daisharin", s: "daichikurin" };
+  for (const [suit, base] of [
+    ["m", 0],
+    ["p", 9],
+    ["s", 18],
+  ] as const) {
+    if (suit !== "p" && f.rules.daisharin !== "allSuits") continue;
+    const ok = counts.every((c, k) => (k >= base + 1 && k <= base + 7 ? c === 2 : c === 0));
+    if (ok) return yakuman(ids[suit] as YakuId);
+  }
+  return null;
 }
 
 function detectChuuren(f: Facts): Yaku | null {
