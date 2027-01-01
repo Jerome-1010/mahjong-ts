@@ -38,6 +38,16 @@ node dist/bin.js play --seed 3
 #   1位 P4 29600点 (+39.6)
 ```
 
+ボット3人を相手に、ターミナルで自分も打てます。
+
+```sh
+node dist/bin.js game --tonpuu
+# 手牌: 209m237p1112779s5z  ツモ: 9s
+#       1:2m 2:0m 3:9m 4:2p … 14:9s
+# 打牌> 3          ← 番号か「9m」のような表記で打牌。Enter だけならツモ切り
+#                    立直は「r 9m」、ツモ和了は「t」、槓は「k 1s」、終了は「q」
+```
+
 オプションの一覧は `node dist/bin.js help` で表示できます。
 
 ### 点数計算
@@ -183,6 +193,7 @@ src/
   furiten.ts    フリテンの判定
   format.ts     結果を日本語の文字列にする
   cli.ts        コマンドライン（bin.ts から呼ぶ）
+  interactive.ts ボット3人と打つ対話モード
   rules.ts      ルール設定と既定値
   game/
     wall.ts       牌山の生成とシャッフル（シード付き乱数）

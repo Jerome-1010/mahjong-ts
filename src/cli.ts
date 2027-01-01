@@ -17,6 +17,7 @@ export const USAGE = `使い方:
   mahjong-ts score <手牌> <和了牌> [オプション]   点数を計算する
   mahjong-ts shanten <手牌>                      向聴数・待ち・打牌候補を表示する
   mahjong-ts play [--seed <数>] [--tonpuu]       ボット4人の対局を観戦する
+  mahjong-ts game [--seed <数>] [--tonpuu]       ボット3人と対局する（対話モード）
 
 手牌の例: "123m456p789s11z [555z]"（[ ] は副露、( ) は暗槓、{ } は加槓）
 

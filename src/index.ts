@@ -12,6 +12,7 @@ export * from "./game/round.js";
 export * from "./game/settlement.js";
 export * from "./game/wall.js";
 export * from "./hand.js";
+export * from "./interactive.js";
 export * from "./interpret.js";
 export * from "./rules.js";
 export * from "./score.js";
