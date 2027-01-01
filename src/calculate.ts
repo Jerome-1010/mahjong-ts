@@ -201,90 +201,62 @@ export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverride
   };
   const doraHan = dora.dora + dora.uraDora + dora.redFives + kita;
 
+  const payments = { honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 };
+  const noDora: DoraCount = { dora: 0, uraDora: 0, redFives: 0 };
+  // 人和を満貫として扱うルール: 他の役と複合させず、通常の点数と高い方を採用する（役がなくても満貫）
+  const renhouFixed = config.renhou === "manganFixed" && isRenhou(full, ctx);
+  const renhouPayment = renhouFixed
+    ? calculatePayment(2000, { dealer, tsumo: false, ...payments }, config)
+    : null;
+
   let best: ScoreResult | null = null;
+  const consider = (candidate: ScoreResult) => {
+    if (best === null || isBetter(candidate, best)) best = candidate;
+  };
   for (const form of forms) {
     for (const interp of interpretForm(form, ctx.winTile.kind, ctx.tsumo)) {
       const yakuList = detectYaku(interp, full, ctx, config);
-      if (yakuList.length === 0) continue;
-      const yakumanCount = totalYakuman(yakuList);
       const fuResult = calculateFu(interp, menzen, ctx, config, yakuList);
-      const han = yakumanCount > 0 ? 0 : totalHan(yakuList) + doraHan;
-      const bp = basePoints(han, fuResult.fu, yakumanCount, config);
-      const payment = calculatePayment(
-        bp.base,
-        { dealer, tsumo: ctx.tsumo, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
-        config,
-      );
-      const result: ScoreResult = {
-        ok: true,
-        yaku: yakuList,
-        dora: yakumanCount > 0 ? { dora: 0, uraDora: 0, redFives: 0 } : dora,
-        han,
+      const shared = {
+        ok: true as const,
         fu: fuResult.fu,
         fuItems: fuResult.items,
-        yakuman: bp.yakumanMultiplier,
-        limit: bp.limit,
-        limitName: limitLabel(bp.limit, bp.yakumanMultiplier),
-        payment,
         form: interp.form,
         wait: interp.wait,
-        summary: summarize(han, fuResult.fu, bp.limit, bp.yakumanMultiplier, payment),
       };
-      if (best === null || isBetter(result, best)) best = result;
-      // 人和を満貫として扱うルール: 他の役と複合させず、通常の点数と高い方を採用する
-      if (config.renhou === "manganFixed" && isRenhou(full, ctx)) {
-        const renhou: Yaku = {
-          id: "renhouMangan",
-          name: YAKU_NAMES.renhouMangan,
-          han: 5,
-          yakuman: 0,
-        };
-        const fixed = calculatePayment(
-          2000,
-          { dealer, tsumo: false, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
+      if (yakuList.length > 0) {
+        const yakumanCount = totalYakuman(yakuList);
+        const han = yakumanCount > 0 ? 0 : totalHan(yakuList) + doraHan;
+        const bp = basePoints(han, fuResult.fu, yakumanCount, config);
+        const payment = calculatePayment(
+          bp.base,
+          { dealer, tsumo: ctx.tsumo, ...payments },
           config,
         );
-        const candidate: ScoreResult = {
-          ...result,
-          yaku: [renhou],
-          dora: { dora: 0, uraDora: 0, redFives: 0 },
-          han: 5,
-          yakuman: 0,
-          limit: "mangan",
-          limitName: LIMIT_NAMES.mangan,
-          payment: fixed,
-          summary: summarize(5, fuResult.fu, "mangan", 0, fixed),
-        };
-        if (isBetter(candidate, best)) best = candidate;
+        consider({
+          ...shared,
+          yaku: yakuList,
+          dora: yakumanCount > 0 ? noDora : dora,
+          han,
+          yakuman: bp.yakumanMultiplier,
+          limit: bp.limit,
+          limitName: limitLabel(bp.limit, bp.yakumanMultiplier),
+          payment,
+          summary: summarize(han, fuResult.fu, bp.limit, bp.yakumanMultiplier, payment),
+        });
       }
-    }
-  }
-  if (best === null && config.renhou === "manganFixed" && isRenhou(full, ctx)) {
-    // 役がなくても人和だけで満貫。符が最も高い読み方で表示する
-    const fixed = calculatePayment(
-      2000,
-      { dealer, tsumo: false, honba: ctx.honba ?? 0, riichiSticks: ctx.riichiSticks ?? 0 },
-      config,
-    );
-    for (const form of forms) {
-      for (const interp of interpretForm(form, ctx.winTile.kind, ctx.tsumo)) {
-        const fuResult = calculateFu(interp, menzen, ctx, config, []);
-        if (best !== null && best.fu >= fuResult.fu) continue;
-        best = {
-          ok: true,
+      if (renhouPayment) {
+        consider({
+          ...shared,
           yaku: [{ id: "renhouMangan", name: YAKU_NAMES.renhouMangan, han: 5, yakuman: 0 }],
-          dora: { dora: 0, uraDora: 0, redFives: 0 },
+          dora: noDora,
           han: 5,
-          fu: fuResult.fu,
-          fuItems: fuResult.items,
           yakuman: 0,
           limit: "mangan",
           limitName: LIMIT_NAMES.mangan,
-          payment: fixed,
-          form: interp.form,
-          wait: interp.wait,
-          summary: summarize(5, fuResult.fu, "mangan", 0, fixed),
-        };
+          payment: renhouPayment,
+          summary: summarize(5, fuResult.fu, "mangan", 0, renhouPayment),
+        });
       }
     }
   }
