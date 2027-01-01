@@ -4,7 +4,8 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     // ボット対局や全探索との検算は、カバレッジ計測時や CI で時間がかかる
-    testTimeout: 30_000,
+    // CI のカバレッジ計測中はボット対局のテストが手元の3倍ほど遅くなるため余裕を持たせる
+    testTimeout: 120_000,
     coverage: {
       include: ["src/**/*.ts"],
       exclude: ["src/bin.ts"],
