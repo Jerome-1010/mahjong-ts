@@ -376,8 +376,9 @@ export class Round {
   /** 手番の人がツモ和了する。和了できなければ例外を投げる。 */
   tsumo(): RoundResult {
     this.expectPhase("discard");
+    if (this.lastDrawn === null) throw new MahjongError("鳴いた直後はツモ和了できません");
     const seat = this.turn;
-    const score = this.evaluate(seat, this.lastDrawn as Tile, true);
+    const score = this.evaluate(seat, this.lastDrawn, true);
     if (!score.ok) throw new MahjongError(`ツモ和了できません: ${score.message}`);
     return this.finishWin([{ seat, score, ...this.paoOf(seat, score) }], undefined);
   }
@@ -398,8 +399,6 @@ export class Round {
     const tiles = p.concealed.filter((t) => t.kind === k);
     p.concealed = p.concealed.filter((t) => t.kind !== k);
     p.melds.push(makeMeld("ankan", tiles));
-    this.breakFirstTurnAndIppatsu();
-    this.kanOwners.push(seat);
     const shown = tiles[0] as Tile;
     if (this.rules.kokushiAnkanChankan) {
       this.kakanTile = { seat, tile: shown };
@@ -412,7 +411,10 @@ export class Round {
     this.completeAnkan();
   }
 
+  /** 槍槓されなかった暗槓を成立させる。 */
   private completeAnkan(): void {
+    this.breakFirstTurnAndIppatsu();
+    this.kanOwners.push(this.turn);
     // 暗槓は即座に槓ドラをめくる
     if (this.rules.kanDora) this.revealedDora++;
     this.drawRinshan();
@@ -420,7 +422,8 @@ export class Round {
 
   /** 暗槓できるか（立直中は待ちが変わらない場合のみ）。 */
   canAnkan(kind: TileKind): boolean {
-    if (this.phaseValue !== "discard") return false;
+    // 鳴いた直後（ツモ牌がない）は槓できない
+    if (this.phaseValue !== "discard" || this.lastDrawn === null) return false;
     if (this.kanCount >= MAX_KANS || this.remainingTiles <= 0) return false;
     const p = this.player(this.turn);
     if (p.concealed.filter((t) => t.kind === kind).length !== 4) return false;
@@ -441,7 +444,8 @@ export class Round {
 
   /** 加槓できるか。 */
   canKakan(kind: TileKind): boolean {
-    if (this.phaseValue !== "discard") return false;
+    // 鳴いた直後（ツモ牌がない）は槓できない
+    if (this.phaseValue !== "discard" || this.lastDrawn === null) return false;
     if (this.kanCount >= MAX_KANS || this.remainingTiles <= 0) return false;
     const p = this.player(this.turn);
     if (p.riichi) return false;
@@ -489,10 +493,9 @@ export class Round {
     p.concealed.splice(tileIndex, 1);
     const pon = p.melds[meldIndex] as Meld;
     p.melds[meldIndex] = makeMeld("kakan", [...pon.tiles, added]);
-    this.breakFirstTurnAndIppatsu();
+    // 一発・第一巡の扱いは槍槓されずに槓が成立してから変える（槍槓に一発がつくため）
     this.kakanTile = { seat, tile: added };
     this.chankanSource = "kakan";
-    this.kanOwners.push(seat);
     this.phaseValue = "afterKakan";
   }
 
@@ -552,8 +555,13 @@ export class Round {
     if (new Set(list).size !== list.length || list.includes(source.seat)) {
       throw new MahjongError("ロンする人の指定が不正です");
     }
-    if (list.length === 3 && this.rules.sanchahouIsDraw)
+    const canWin = (seat: Seat) =>
+      chankan ? this.canChankan(seat) : this.canRon(seat, source.tile, false);
+    const invalid = list.find((seat) => !canWin(seat));
+    if (invalid !== undefined) throw new MahjongError(`席${invalid}はロンできません`);
+    if (list.length === 3 && this.rules.sanchahouIsDraw) {
       return this.finishAbortiveDraw("sanchahou");
+    }
 
     // 頭ハネ: 放銃者の下家に近い順に並べ、ダブロンなしなら先頭だけ
     const ordered = [...list].sort(
@@ -561,10 +569,6 @@ export class Round {
     );
     const winners = this.rules.allowMultipleRon ? ordered : ordered.slice(0, 1);
     const wins: RoundWin[] = winners.map((seat) => {
-      const allowed = chankan ? this.canChankan(seat) : this.canRon(seat, source.tile, false);
-      if (!allowed) {
-        throw new MahjongError(`席${seat}はロンできません`);
-      }
       const score = this.evaluate(seat, source.tile, false, chankan);
       if (!score.ok) throw new MahjongError(score.message);
       return { seat, score, ...this.paoOf(seat, score) };
@@ -637,6 +641,8 @@ export class Round {
         this.completeAnkan();
         return;
       }
+      this.breakFirstTurnAndIppatsu();
+      this.kanOwners.push(this.turn);
       // 加槓は打牌後に槓ドラをめくる
       if (this.rules.kanDora) this.pendingDoraReveal++;
       this.drawRinshan();

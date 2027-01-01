@@ -112,3 +112,16 @@ describe("役満の倍数", () => {
     );
   });
 });
+
+describe("ルール設定の検証", () => {
+  it("端数が出る本場・罰符の設定は例外", () => {
+    expect(() => resolveRules({ honbaPoints: 100 })).toThrow();
+    expect(() => resolveRules({ notenPenaltyTotal: 1000 })).toThrow();
+    expect(() => resolveRules({ redFives: { p: 5 } })).toThrow();
+    expect(resolveRules({ honbaPoints: 1500, notenPenaltyTotal: 6000 }).honbaPoints).toBe(1500);
+  });
+
+  it("赤ドラ2枚（筒子）のルール", () => {
+    expect(resolveRules({ redFives: { p: 2 } }).redFives).toEqual({ m: 1, p: 2, s: 1 });
+  });
+});

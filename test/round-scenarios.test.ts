@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isYaochu, parseTile, Round, type Tile } from "../src/index.js";
+import { isYaochu, MahjongError, parseTile, Round, type Tile } from "../src/index.js";
 import { makeWall } from "./wall-helper.js";
 
 // 聴牌していない配牌（各牌の使用枚数が4枚を超えないように組んである）
@@ -426,5 +426,71 @@ describe("国士無双の暗槓槍槓", () => {
     round.draw();
     round.ankan("1m");
     expect(round.phase).toBe("discard");
+  });
+});
+
+describe("コードレビューで見つかった境界条件", () => {
+  it("鳴いた直後は槓もツモ和了もできない", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, T, "258m369p147s5556z", D], draws: "5z" }),
+    });
+    drawAndDiscard(round);
+    round.pon(2);
+    expect(round.canKakan(parseTile("5z").kind)).toBe(false);
+    expect(round.canAnkan(parseTile("5z").kind)).toBe(false);
+    expect(round.canTsumo()).toBe(false);
+    expect(() => round.tsumo()).toThrow(MahjongError);
+    expect(() => round.kakan("5z")).toThrow(MahjongError);
+  });
+
+  it("立直の一発中に加槓を槍槓すると一発がつく", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: [
+          "55m147p258s12347z",
+          "369m369p147s1256z",
+          "28m258p369s34567z",
+          "46m234p678p345s88s",
+        ],
+        draws: "9m5m9p9s1m0m",
+      }),
+    });
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 南家が 5m
+    round.pon(0);
+    round.discard("1z");
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round, { riichi: true }); // 北家が立直
+    round.pass();
+    round.draw(); // 親が赤5mをツモ
+    round.kakan("5m");
+    const r = round.ron(3);
+    if (r.type !== "ron") throw new Error("ロンになっていません");
+    expect(r.wins[0]?.score.yaku.map((y) => y.id)).toEqual([
+      "riichi",
+      "ippatsu",
+      "chankan",
+      "tanyao",
+    ]);
+    expect(r.deltas).toEqual([-8000, 0, 0, 9000]);
+  });
+
+  it("三家和を流局にするルールでも、ロンできない人を指定すれば例外", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, T, B, C], draws: "9m9p1m" }),
+      rules: { sanchahouIsDraw: true },
+    });
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 西家が 1m（南家だけがロンできる）
+    expect(() => round.ron([1, 3, 0])).toThrow(MahjongError);
+    expect(round.phase).toBe("afterDiscard");
   });
 });

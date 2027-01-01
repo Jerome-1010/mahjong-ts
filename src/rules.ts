@@ -6,6 +6,8 @@
  * 各既定値を選んだ理由と迷った点は docs/QUESTIONS.md を参照。
  */
 
+import { MahjongError } from "./errors.js";
+
 export interface RuleConfig {
   /** 喰いタン（副露した断幺九）を認めるか。既定: true */
   readonly kuitan: boolean;
@@ -101,17 +103,35 @@ export const DEFAULT_RULES: RuleConfig = {
   kokushiAnkanChankan: true,
 };
 
-/** 一部だけ指定した設定を既定値と合わせる。 */
 export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman">> & {
   readonly redFives?: Partial<RuleConfig["redFives"]>;
   readonly doubleYakuman?: Partial<RuleConfig["doubleYakuman"]>;
 };
 
+/**
+ * 一部だけ指定した設定を既定値と合わせる。
+ * 支払いが端数にならないよう、本場の点は3の倍数、ノーテン罰符は6の倍数でなければ例外を投げる。
+ */
 export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
-  return {
+  const rules: RuleConfig = {
     ...DEFAULT_RULES,
     ...overrides,
     redFives: { ...DEFAULT_RULES.redFives, ...overrides.redFives },
     doubleYakuman: { ...DEFAULT_RULES.doubleYakuman, ...overrides.doubleYakuman },
   };
+  if (!Number.isInteger(rules.honbaPoints / 3) || rules.honbaPoints < 0) {
+    throw new MahjongError("honbaPoints は0以上の3の倍数にしてください（ツモで3人が等分するため）");
+  }
+  if (!Number.isInteger(rules.notenPenaltyTotal / 6) || rules.notenPenaltyTotal < 0) {
+    throw new MahjongError(
+      "notenPenaltyTotal は0以上の6の倍数にしてください（1〜3人で等分するため）",
+    );
+  }
+  for (const s of ["m", "p", "s"] as const) {
+    const n = rules.redFives[s];
+    if (!Number.isInteger(n) || n < 0 || n > 4) {
+      throw new MahjongError("redFives は各色0〜4枚で指定してください");
+    }
+  }
+  return rules;
 }
