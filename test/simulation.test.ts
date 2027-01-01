@@ -169,3 +169,14 @@ describe("ボット同士の対局", () => {
     expect(bust || last?.result.next.roundWind === WEST).toBe(true);
   });
 });
+
+// STRESS=1 npm test で多数の対局を試す（通常の実行では省略）
+describe.skipIf(!process.env.STRESS)("多数の対局（STRESS=1 のときだけ実行）", () => {
+  const count = Number(process.env.STRESS_GAMES ?? 300);
+  // 1つのテストが長く止まらないよう、50局ずつに分ける
+  for (let start = 1000; start < 1000 + count; start += 50) {
+    it(`シード ${start}〜${start + 49} の半荘で例外が出ない`, () => {
+      for (let seed = start; seed < start + 50; seed++) playGame(seed, "hanchan");
+    }, 120_000);
+  }
+});
