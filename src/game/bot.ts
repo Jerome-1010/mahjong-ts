@@ -4,18 +4,41 @@
  * 方針:
  * - 和了できるときは必ず和了する（ツモ・ロン・槍槓）
  * - 門前で聴牌したら立直する
- * - 鳴きは役牌のポンだけ
+ * - 鳴きは、役牌のポンと、向聴数が進んで役（役牌・断幺九）が見込める場合のポン・チー
+ *   （level: "basic" では役牌のポンだけ）
  * - 打牌は向聴数が最も小さく、受け入れ枚数が最も多い牌を選ぶ
  * - 他家が立直していて自分が聴牌していなければ、現物・筋・字牌など安全な牌から切る（簡単なベタオリ）
  */
 
-import { analyzeDiscards } from "../shanten.js";
-import { isDragon, isHonor, numberOf, TILE_KIND_COUNT, type TileKind, toCounts } from "../tile.js";
+import { type Hand, type Meld, makeMeld } from "../hand.js";
+import { analyzeDiscards, shanten } from "../shanten.js";
+import {
+  isDragon,
+  isHonor,
+  isYaochu,
+  numberOf,
+  TILE_KIND_COUNT,
+  type Tile,
+  type TileKind,
+  toCounts,
+} from "../tile.js";
 import type { Round } from "./round.js";
 import { SEATS, type Seat, seatWindOf } from "./settlement.js";
 
+export interface BotOptions {
+  /** "basic" は役牌のポンだけ鳴く。"standard"（既定）は向聴数が進む鳴きもする。 */
+  readonly level?: "basic" | "standard";
+}
+
+/** 席ごとに方針を変えたい場合は関数で渡す。 */
+export type BotConfig = BotOptions | ((seat: Seat) => BotOptions);
+
+function optionsFor(config: BotConfig, seat: Seat): BotOptions {
+  return typeof config === "function" ? config(seat) : config;
+}
+
 /** ボットの方針で1手進める。局が終わっていれば何もしない。 */
-export function botStep(round: Round): void {
+export function botStep(round: Round, config: BotConfig = {}): void {
   switch (round.phase) {
     case "draw":
       round.draw();
@@ -25,7 +48,7 @@ export function botStep(round: Round): void {
       return;
     case "afterDiscard":
     case "afterKakan":
-      botCallPhase(round);
+      botCallPhase(round, config);
       return;
     case "ended":
       return;
@@ -33,8 +56,8 @@ export function botStep(round: Round): void {
 }
 
 /** 局が終わるまでボットの方針で進める。 */
-export function playRoundWithBots(round: Round, maxSteps = 5000): void {
-  for (let i = 0; i < maxSteps && round.phase !== "ended"; i++) botStep(round);
+export function playRoundWithBots(round: Round, config: BotConfig = {}, maxSteps = 5000): void {
+  for (let i = 0; i < maxSteps && round.phase !== "ended"; i++) botStep(round, config);
 }
 
 function botDiscardPhase(round: Round): void {
@@ -78,27 +101,96 @@ function botDiscardPhase(round: Round): void {
   round.discard(tile, { riichi });
 }
 
-function botCallPhase(round: Round): void {
+function botCallPhase(round: Round, config: BotConfig): void {
   const calls = round.availableCalls();
   const ron = calls.filter((c) => c.ron).map((c) => c.seat);
   if (ron.length > 0) {
     round.ron(ron);
     return;
   }
-  if (round.phase === "afterDiscard") {
-    const discard = round.lastDiscarded;
+  const discard = round.lastDiscarded;
+  if (round.phase === "afterDiscard" && discard) {
+    // ポン（役牌・有効な鳴き）を先に、チーを後に調べる
     for (const c of calls) {
-      if (!c.pon || !discard) continue;
+      if (!c.pon) continue;
       const kind = discard.tile.kind;
-      const yakuhai =
-        isDragon(kind) || kind === seatWindOf(c.seat, round.dealer) || kind === round.roundWind;
-      if (yakuhai) {
+      const yakuhai = isYakuhai(round, c.seat, kind);
+      const level = optionsFor(config, c.seat).level ?? "standard";
+      if (yakuhai || (level === "standard" && worthCalling(round, c.seat, "pon", discard.tile))) {
         round.pon(c.seat);
+        return;
+      }
+    }
+    for (const c of calls) {
+      if (c.chi.length === 0 || (optionsFor(config, c.seat).level ?? "standard") !== "standard") {
+        continue;
+      }
+      const pair = c.chi.find((p) => worthCalling(round, c.seat, "chi", discard.tile, p));
+      if (pair) {
+        round.chi(c.seat, pair);
         return;
       }
     }
   }
   round.pass();
+}
+
+function isYakuhai(round: Round, seat: Seat, kind: TileKind): boolean {
+  return isDragon(kind) || kind === seatWindOf(seat, round.dealer) || kind === round.roundWind;
+}
+
+/**
+ * 鳴くと向聴数が進み、役（役牌の刻子・断幺九）が見込めるか。
+ * 他家が立直している間は、聴牌になる鳴きだけをする。
+ */
+function worthCalling(
+  round: Round,
+  seat: Seat,
+  type: "pon" | "chi",
+  called: Tile,
+  pair?: readonly [Tile, Tile],
+): boolean {
+  const hand = round.handOf(seat);
+  const before = shanten(hand);
+  const used: Tile[] = [];
+  const concealed = [...hand.concealed];
+  const take = (kind: TileKind, red?: boolean) => {
+    let i = concealed.findIndex((t) => t.kind === kind && (red === undefined || t.red === red));
+    if (i < 0) i = concealed.findIndex((t) => t.kind === kind);
+    if (i < 0) return false;
+    used.push(concealed.splice(i, 1)[0] as Tile);
+    return true;
+  };
+  if (type === "pon") {
+    if (!take(called.kind) || !take(called.kind)) return false;
+  } else if (pair) {
+    if (!take(pair[0].kind, pair[0].red) || !take(pair[1].kind, pair[1].red)) return false;
+  }
+  const meld: Meld = makeMeld(type, [...used, called]);
+  const melds = [...hand.melds, meld];
+  let after = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < concealed.length; i++) {
+    const rest = concealed.filter((_, j) => j !== i);
+    after = Math.min(after, shanten({ concealed: rest, melds }));
+  }
+  if (after >= before) return false;
+  const threatened = SEATS.some((s) => s !== seat && round.playerView(s).riichi);
+  if (threatened && after > 0) return false;
+  return hasYakuPath(round, seat, { concealed, melds });
+}
+
+/** 副露した手に役の見込みがあるか（役牌の刻子、または断幺九）。 */
+function hasYakuPath(round: Round, seat: Seat, hand: Hand): boolean {
+  const counts = toCounts(hand.concealed);
+  const yakuhaiMeld = hand.melds.some(
+    (m) => m.type !== "chi" && isYakuhai(round, seat, (m.tiles[0] as Tile).kind),
+  );
+  const yakuhaiInHand = counts.some((c, k) => c >= 3 && isYakuhai(round, seat, k));
+  if (yakuhaiMeld || yakuhaiInHand) return true;
+  if (!round.rules.kuitan) return false;
+  const meldsSimple = hand.melds.every((m) => m.tiles.every((t) => !isYaochu(t.kind)));
+  const yaochuLeft = hand.concealed.filter((t) => isYaochu(t.kind)).length;
+  return meldsSimple && yaochuLeft <= 1;
 }
 
 /**

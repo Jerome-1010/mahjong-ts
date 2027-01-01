@@ -58,3 +58,20 @@ describe("ボットの守備", () => {
     }
   });
 });
+
+describe("ボットの強さの設定", () => {
+  it("席ごとに方針を変えて最後まで打てる。標準のボットは鳴くことがある", () => {
+    let calls = 0;
+    for (let seed = 300; seed < 340; seed++) {
+      const round = new Round({ seed });
+      playRoundWithBots(round, (s) => ({ level: s % 2 === 0 ? "standard" : "basic" }));
+      expect(round.phase).toBe("ended");
+      calls += round.events.filter((e) => e.type === "call" && e.meld.type === "chi").length;
+      // basic の席はチーしない
+      expect(
+        round.events.some((e) => e.type === "call" && e.meld.type === "chi" && e.seat % 2 === 1),
+      ).toBe(false);
+    }
+    expect(calls).toBeGreaterThan(0);
+  });
+});
