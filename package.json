@@ -27,7 +27,8 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "bench": "vitest bench --run"
+    "bench": "vitest bench --run",
+    "prepare": "npm run build"
   },
   "engines": {
     "node": ">=20"

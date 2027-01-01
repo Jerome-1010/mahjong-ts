@@ -7,6 +7,35 @@
 - `strict` な TypeScript、ES Modules
 - Vitest による多数の例題テスト
 
+## はじめに（5分で試す）
+
+```sh
+git clone https://github.com/Jerome-1010/mahjong-ts.git
+cd mahjong-ts
+npm install              # 依存を入れて dist/ にビルドする
+node examples/01-score.mjs
+```
+
+[`examples/`](examples/) に、点数計算・向聴数・ボット対局・局の保存と再現・ルールの変更のサンプルがあります。
+
+自分のプロジェクトで使う場合は、npm には公開していないので GitHub から入れます（インストール時にビルドされます）。
+
+```sh
+npm install github:Jerome-1010/mahjong-ts
+```
+
+```ts
+import { calculateScore, EAST, parseHand, parseTile, SOUTH } from "mahjong-ts";
+
+const r = calculateScore(parseHand("123m456p789s1122z"), {
+  winTile: parseTile("2z"),
+  tsumo: false,
+  seatWind: SOUTH,
+  roundWind: EAST,
+});
+console.log(r.ok ? r.summary : r.message); // => "40符1翻 1300"（自風の南）
+```
+
 ## 使い方
 
 ```sh
@@ -243,6 +272,10 @@ src/
     game.ts       半荘・東風戦の進行
     bot.ts        簡単なボット（観戦・動作確認用。役が見込める鳴き、立直には現物・筋で降りる）
 test/           Vitest のテスト（例題、点数表、乱数手牌の整合性、ボット同士の対局）
+bench/          速さの計測（npm run bench）
+examples/       そのまま動かせるサンプル
+playground/     ブラウザで試せる点数計算ページ
+docs/           迷ったことリスト（QUESTIONS.md）
 ```
 
 ## 変更履歴

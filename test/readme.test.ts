@@ -19,6 +19,16 @@ import {
 } from "../src/index.js";
 
 describe("README の例", () => {
+  it("はじめにの例", () => {
+    const r = calculateScore(parseHand("123m456p789s1122z"), {
+      winTile: parseTile("2z"),
+      tsumo: false,
+      seatWind: SOUTH,
+      roundWind: EAST,
+    });
+    expect(r.ok ? r.summary : r.message).toBe("40符1翻 1300");
+  });
+
   it("点数計算", () => {
     const result = calculateScore(parseHand("34m567p22s340678s"), {
       winTile: parseTile("2m"),
