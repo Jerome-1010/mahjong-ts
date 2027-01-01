@@ -1,0 +1,321 @@
+import { describe, expect, it } from "vitest";
+import { isYaochu, parseTile, Round, type Tile } from "../src/index.js";
+import { makeWall } from "./wall-helper.js";
+
+// 聴牌していない配牌（各牌の使用枚数が4枚を超えないように組んである）
+const A = "147m258p369s1234z";
+const B = "258m369p147s5671z";
+const C = "369m147p258s2345z";
+const D = "2468m2468p2468s7z";
+/** 1m・4m 待ちの平和形 */
+const T = "23m456678p234s55s";
+
+/** 手番の人がツモって、ツモ牌をそのまま切る。 */
+function drawAndDiscard(round: Round, options: { riichi?: boolean } = {}): Tile {
+  const t = round.draw();
+  if (!t) throw new Error("山がありません");
+  round.discard(t, options);
+  return t;
+}
+
+function playTsumogiriToEnd(round: Round): void {
+  for (let i = 0; i < 1000 && round.phase !== "ended"; i++) {
+    if (round.phase === "draw") round.draw();
+    else if (round.phase === "discard") round.discard(round.drawnTile as Tile);
+    else round.pass();
+  }
+}
+
+describe("フリテン", () => {
+  it("自分の待ち牌を捨てているとロンできない", () => {
+    const round = new Round({ wall: makeWall({ hands: [A, T, B, C], draws: "9m4m9p9s1m" }) });
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 南家が 4m をツモ切り（ツモ和了を見送る）
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 親が 1m を切る
+    expect(round.availableCalls().find((c) => c.seat === 1)?.ron).toBe(false);
+  });
+
+  it("見逃すと自分が次に打牌するまでロンできない（同巡内フリテン）", () => {
+    const round = new Round({ wall: makeWall({ hands: [A, T, B, C], draws: "9m9p1m4m9s8m4m" }) });
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 西家が 1m
+    expect(round.availableCalls().find((c) => c.seat === 1)?.ron).toBe(true);
+    round.pass(); // 見逃す
+    drawAndDiscard(round); // 北家が 4m
+    expect(round.availableCalls().find((c) => c.seat === 1)?.ron).toBe(false);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 南家が打牌してフリテン解消
+    round.pass();
+    drawAndDiscard(round); // 西家が 4m
+    expect(round.availableCalls().find((c) => c.seat === 1)?.ron).toBe(true);
+  });
+});
+
+describe("立直", () => {
+  it("ダブル立直・一発・裏ドラ、立直棒の供託", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, T, B, C], draws: "9m9p1m", dead: "5z6z7z1s2z4s" }),
+    });
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round, { riichi: true });
+    round.pass();
+    expect(round.currentScores[1]).toBe(24000);
+    expect(round.sticks).toBe(1);
+    drawAndDiscard(round); // 西家が 1m
+    const r = round.ron(1);
+    if (r.type !== "ron") throw new Error("ロンになっていません");
+    const score = r.wins[0]?.score;
+    expect(score?.yaku.map((y) => y.id)).toEqual(["doubleRiichi", "ippatsu", "pinfu"]);
+    expect(score?.dora.uraDora).toBe(2);
+    expect(score?.limitName).toBe("跳満");
+    expect(r.deltas).toEqual([0, 13000, -12000, 0]);
+    expect(round.currentScores).toEqual([25000, 37000, 13000, 25000]);
+  });
+
+  it("聴牌していないと立直できない", () => {
+    const round = new Round({ wall: makeWall({ hands: [A, T, B, C], draws: "9m" }) });
+    round.draw();
+    expect(() => round.discard("9m", { riichi: true })).toThrow();
+  });
+
+  it("立直後はツモ切りしかできない", () => {
+    const round = new Round({ wall: makeWall({ hands: [A, T, B, C], draws: "9m9p9s9m8p8m" }) });
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round, { riichi: true });
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    round.draw();
+    expect(() => round.discard("2m")).toThrow();
+    round.discard("8m");
+  });
+});
+
+describe("鳴き", () => {
+  it("チーと喰い替えの禁止", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, "456m147p258s1234z", B, C], draws: "3m" }),
+    });
+    drawAndDiscard(round); // 親が 3m
+    const call = round.availableCalls().find((c) => c.seat === 1);
+    expect(call?.chi).toHaveLength(1);
+    round.chi(1, ["4m", "5m"]);
+    expect(round.currentSeat).toBe(1);
+    expect(() => round.discard("6m")).toThrow(); // 筋の喰い替え
+    round.discard("1p");
+    expect(round.playerView(0).discards[0]?.called).toBe(true);
+    expect(round.playerView(1).melds[0]?.type).toBe("chi");
+  });
+
+  it("ポンすると手番が飛ぶ", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, T, "258m369p147s5566z", C], draws: "5z" }),
+    });
+    drawAndDiscard(round);
+    expect(round.availableCalls().find((c) => c.seat === 2)?.pon).toBe(true);
+    round.pon(2);
+    round.discard("2m");
+    round.pass();
+    expect(round.currentSeat).toBe(3);
+  });
+
+  it("下家以外はチーできない", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, T, "45m258p369s12345z", C], draws: "3m" }),
+    });
+    drawAndDiscard(round);
+    expect(round.availableCalls().find((c) => c.seat === 2)?.chi).toHaveLength(0);
+    expect(() => round.chi(2)).toThrow();
+  });
+});
+
+describe("槓", () => {
+  it("暗槓すると嶺上牌をツモり、槓ドラがめくれる", () => {
+    const round = new Round({
+      wall: makeWall({ hands: ["1111m25p369s2345z", B, C, D], draws: "8p", dead: "9m" }),
+    });
+    round.draw();
+    round.ankan("1m");
+    expect(round.drawnTile).toEqual(parseTile("9m"));
+    expect(round.doraIndicators).toHaveLength(2);
+    expect(round.remainingTiles).toBe(122 - 52 - 1 - 1);
+    expect(round.playerView(0).melds[0]?.type).toBe("ankan");
+  });
+
+  it("加槓に対する槍槓", () => {
+    const dealer = "55m147p258s12347z";
+    const waiting = "46m234p678p345s88s"; // 5m 嵌張待ち・断幺九
+    const round = new Round({
+      wall: makeWall({
+        hands: [dealer, "369m369p147s1256z", "28m258p369s34567z", waiting],
+        draws: "9m5m9p9s1m0m",
+      }),
+    });
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 南家が 5m
+    round.pon(0);
+    round.discard("1z");
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 北家が打牌して同巡内フリテン解消
+    round.pass();
+    round.draw(); // 親が 5m をツモ
+    round.kakan("5m");
+    expect(round.phase).toBe("afterKakan");
+    expect(round.availableCalls().find((c) => c.seat === 3)?.ron).toBe(true);
+    const r = round.ron(3);
+    if (r.type !== "ron") throw new Error("ロンになっていません");
+    expect(r.wins[0]?.score.yaku.map((y) => y.id)).toEqual(["chankan", "tanyao"]);
+    // 加槓された牌が赤5mなので赤ドラ1（嵌張で40符3翻）
+    expect(r.wins[0]?.score.dora.redFives).toBe(1);
+    expect(r.deltas).toEqual([-5200, 0, 0, 5200]);
+  });
+});
+
+describe("ダブロン", () => {
+  const hands = ["258m369p147s2346z", T, "56m234p345p678s22s", C] as [
+    string,
+    string,
+    string,
+    string,
+  ];
+
+  it("本場と供託は放銃者の下家が受け取る", () => {
+    const round = new Round({ wall: makeWall({ hands, draws: "4m" }), honba: 1, riichiSticks: 1 });
+    drawAndDiscard(round);
+    const r = round.ron([2, 1]);
+    expect(r.deltas).toEqual([-4300, 3300, 2000, 0]);
+    expect(r.next).toMatchObject({ dealer: 1, honba: 0, riichiSticks: 0 });
+  });
+
+  it("ダブロンなしのルールでは頭ハネ", () => {
+    const round = new Round({
+      wall: makeWall({ hands, draws: "4m" }),
+      rules: { allowMultipleRon: false },
+    });
+    drawAndDiscard(round);
+    const r = round.ron([2, 1]);
+    if (r.type !== "ron") throw new Error("ロンになっていません");
+    expect(r.wins.map((w) => w.seat)).toEqual([1]);
+  });
+});
+
+describe("流局", () => {
+  it("九種九牌", () => {
+    const round = new Round({
+      wall: makeWall({ hands: ["19m19p19s12345z23m", A, B, C], draws: "8p" }),
+    });
+    round.draw();
+    expect(round.canKyuushuKyuuhai()).toBe(true);
+    const r = round.kyuushuKyuuhai();
+    expect(r).toMatchObject({ type: "abortiveDraw", reason: "kyuushuKyuuhai" });
+    expect(r.next).toMatchObject({ dealer: 0, honba: 1 });
+  });
+
+  it("四風連打", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: ["147m258p369s2345z", "258m369p147s2346z", "369m147p258s3456z", D],
+        draws: "1z1z1z1z",
+      }),
+    });
+    for (let i = 0; i < 3; i++) {
+      drawAndDiscard(round);
+      round.pass();
+    }
+    drawAndDiscard(round);
+    round.pass();
+    expect(round.result).toMatchObject({ type: "abortiveDraw", reason: "suufonRenda" });
+  });
+
+  it("荒牌流局のノーテン罰符", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: [A, T, B, C],
+        // 南家が和了しないよう、1m・4m を山の末尾の王牌側に寄せる
+        filler: (rest) => [
+          ...rest.filter((t) => t.kind !== 0 && t.kind !== 3),
+          ...rest.filter((t) => t.kind === 0 || t.kind === 3),
+        ],
+      }),
+      rules: { nagashiMangan: false },
+    });
+    playTsumogiriToEnd(round);
+    const r = round.result;
+    if (r?.type !== "exhaustiveDraw") throw new Error("流局になっていません");
+    expect(r.tenpai).toEqual([false, true, false, false]);
+    expect(r.deltas).toEqual([-1000, 3000, -1000, -1000]);
+    expect(r.next).toMatchObject({ dealer: 1, honba: 1 });
+  });
+
+  it("流し満貫", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: [A, B, C, D],
+        filler: (rest) => {
+          const y = rest.filter((t) => isYaochu(t.kind));
+          const n = rest.filter((t) => !isYaochu(t.kind));
+          const out: Tile[] = [];
+          for (let i = 0; i < 70; i++) {
+            out.push((i % 4 === 0 ? y.shift() : (n.shift() ?? y.shift())) as Tile);
+          }
+          return [...out, ...y, ...n];
+        },
+      }),
+    });
+    playTsumogiriToEnd(round);
+    const r = round.result;
+    if (r?.type !== "exhaustiveDraw") throw new Error("流局になっていません");
+    expect(r.nagashiMangan).toEqual([0]);
+    expect(r.deltas).toEqual([12000, -4000, -4000, -4000]);
+  });
+
+  it("海底摸月", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: [A, T, B, C],
+        filler: (rest) => {
+          const others = rest.filter((t) => t.kind !== 0 && t.kind !== 3);
+          const winning = rest.filter((t) => t.kind === 0 || t.kind === 3);
+          // 最後のツモ（南家の18枚目）に 1m を置く
+          return [
+            ...others.slice(0, 69),
+            winning[0] as Tile,
+            ...others.slice(69),
+            ...winning.slice(1),
+          ];
+        },
+      }),
+    });
+    while (!(round.phase === "discard" && round.remainingTiles === 0)) {
+      if (round.phase === "draw") round.draw();
+      else if (round.phase === "discard") round.discard(round.drawnTile as Tile);
+      else round.pass();
+    }
+    expect(round.currentSeat).toBe(1);
+    const r = round.tsumo();
+    if (r.type !== "tsumo") throw new Error("ツモになっていません");
+    expect(r.wins[0]?.score.yaku.map((y) => y.id)).toContain("haitei");
+  });
+});

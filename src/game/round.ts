@@ -1,0 +1,913 @@
+/**
+ * 1局分の進行を管理するエンジン。
+ *
+ * 配牌 → ツモ → 打牌 → 鳴き/ロン/見送り → … → 和了または流局、という流れを
+ * メソッド呼び出しで進める。どの行動が合法かの確認、フリテン・一発・海底などの
+ * 状況の追跡、和了時の点数計算と精算までを行う。
+ *
+ * 誰が鳴くか・ロンするかの優先順位（ロン > ポン・カン > チー）の裁定は呼び出し側に任せる。
+ * `availableCalls()` で候補を取得し、選んだ行動のメソッドを呼ぶ。
+ */
+
+import { calculateScore, type ScoreResult } from "../calculate.js";
+import type { WinContext } from "../context.js";
+import { MahjongError } from "../errors.js";
+import { checkFuriten } from "../furiten.js";
+import { type Hand, isMenzen, type Meld, makeMeld, meldKind } from "../hand.js";
+import { type RuleConfig, type RuleOverrides, resolveRules } from "../rules.js";
+import { basePoints } from "../score.js";
+import { getWaits, isTenpai } from "../shanten.js";
+import {
+  EAST,
+  isDragon,
+  isHonor,
+  isWind,
+  isYaochu,
+  numberOf,
+  parseTile,
+  sortTiles,
+  suitOf,
+  type Tile,
+  type TileKind,
+  tileToString,
+  type Wind,
+  YAOCHU_KINDS,
+} from "../tile.js";
+import {
+  type Deltas,
+  nextRound,
+  nextSeat,
+  type RoundInfo,
+  type RoundOutcome,
+  SEATS,
+  type Seat,
+  seatWindOf,
+  settleExhaustiveDraw,
+  settleNagashiMangan,
+  settleWin,
+  zeroDeltas,
+} from "./settlement.js";
+import { createRandom, createTileSet, type Random, shuffle } from "./wall.js";
+
+export type Phase =
+  /** 手番の人がツモる前。 */
+  | "draw"
+  /** 手番の人がツモった後（打牌・ツモ和了・暗槓・加槓・九種九牌を選ぶ）。 */
+  | "discard"
+  /** 打牌の後（他家がロン・ポン・チー・大明槓するか、見送る）。 */
+  | "afterDiscard"
+  /** 加槓の後（他家が槍槓するか、見送る）。 */
+  | "afterKakan"
+  /** 局が終わった。 */
+  | "ended";
+
+export interface DiscardInfo {
+  readonly tile: Tile;
+  /** 他家に鳴かれたか。 */
+  called: boolean;
+  /** 立直宣言牌か。 */
+  readonly riichi: boolean;
+  /** ツモ切りか。 */
+  readonly tsumogiri: boolean;
+}
+
+export interface PlayerView {
+  readonly seat: Seat;
+  readonly wind: Wind;
+  readonly concealed: readonly Tile[];
+  readonly melds: readonly Meld[];
+  readonly discards: readonly DiscardInfo[];
+  readonly riichi: boolean;
+  readonly doubleRiichi: boolean;
+  readonly ippatsu: boolean;
+  readonly score: number;
+}
+
+export type AbortiveReason =
+  "kyuushuKyuuhai" | "suufonRenda" | "suukaikan" | "suuchaRiichi" | "sanchahou";
+
+export interface RoundWin {
+  readonly seat: Seat;
+  readonly score: ScoreResult;
+  /** 包の対象者。 */
+  readonly pao?: Seat;
+}
+
+export type RoundResult =
+  | {
+      readonly type: "tsumo" | "ron";
+      readonly wins: readonly RoundWin[];
+      /** 放銃者（ツモなら undefined）。 */
+      readonly loser?: Seat;
+      readonly deltas: Deltas;
+      readonly next: RoundInfo;
+    }
+  | {
+      readonly type: "exhaustiveDraw";
+      readonly tenpai: readonly boolean[];
+      readonly nagashiMangan: readonly Seat[];
+      readonly deltas: Deltas;
+      readonly next: RoundInfo;
+    }
+  | {
+      readonly type: "abortiveDraw";
+      readonly reason: AbortiveReason;
+      readonly deltas: Deltas;
+      readonly next: RoundInfo;
+    };
+
+export interface CallOptions {
+  readonly seat: Seat;
+  readonly ron: boolean;
+  readonly pon: boolean;
+  readonly minkan: boolean;
+  /** チーに使える手牌2枚の組み合わせ。 */
+  readonly chi: readonly (readonly [Tile, Tile])[];
+}
+
+export interface RoundOptions {
+  readonly rules?: RuleOverrides;
+  readonly roundWind?: Wind;
+  readonly dealer?: Seat;
+  readonly honba?: number;
+  readonly riichiSticks?: number;
+  /** 局開始時の持ち点。既定: 全員25000 */
+  readonly scores?: readonly number[];
+  /**
+   * 牌山（136枚）。先頭から配牌・ツモに使い、末尾14枚を王牌とする。
+   * 王牌は [嶺上牌4枚, ドラ表示牌, 裏ドラ表示牌, 槓ドラ表示牌, 槓裏表示牌, ...] の順に並ぶ。
+   * 省略するとシャッフルした牌山を使う。
+   */
+  readonly wall?: readonly Tile[];
+  /** 牌山をシャッフルするときの乱数。 */
+  readonly random?: Random;
+  /** 牌山をシャッフルするときのシード（random より優先度が低い）。 */
+  readonly seed?: number;
+}
+
+interface PlayerState {
+  concealed: Tile[];
+  melds: Meld[];
+  discards: DiscardInfo[];
+  riichi: boolean;
+  doubleRiichi: boolean;
+  ippatsu: boolean;
+  draws: number;
+  /** 最後の打牌以降に見逃した牌。 */
+  passed: TileKind[];
+  /** 立直後に見逃した牌。 */
+  passedAfterRiichi: TileKind[];
+  /** 喰い替えで打牌できない牌の種類。 */
+  forbidden: TileKind[];
+  /** 包の対象者。 */
+  pao?: Seat;
+}
+
+const LIVE_WALL_SIZE = 122;
+const MAX_KANS = 4;
+
+/** 1局分の進行を管理する。 */
+export class Round {
+  readonly rules: RuleConfig;
+  readonly roundWind: Wind;
+  readonly dealer: Seat;
+  readonly honba: number;
+  private riichiSticks: number;
+  private readonly scores: number[];
+  private readonly wall: readonly Tile[];
+  private readonly players: PlayerState[];
+  private drawIndex = 0;
+  private kanCount = 0;
+  private revealedDora = 1;
+  private pendingDoraReveal = 0;
+  private turn: Seat;
+  private phaseValue: Phase = "draw";
+  private lastDrawn: Tile | null = null;
+  private rinshan = false;
+  private noCalls = true;
+  private discardCount = 0;
+  private lastDiscard: { seat: Seat; tile: Tile } | null = null;
+  private kakanTile: { seat: Seat; tile: Tile } | null = null;
+  private pendingRiichi: Seat | null = null;
+  private kanOwners: Seat[] = [];
+  private resultValue: RoundResult | null = null;
+
+  constructor(options: RoundOptions = {}) {
+    this.rules = resolveRules(options.rules);
+    this.roundWind = options.roundWind ?? EAST;
+    this.dealer = options.dealer ?? 0;
+    this.honba = options.honba ?? 0;
+    this.riichiSticks = options.riichiSticks ?? 0;
+    this.scores = [...(options.scores ?? [25000, 25000, 25000, 25000])];
+    if (this.scores.length !== 4) throw new MahjongError("持ち点は4人分必要です");
+    if (options.wall) {
+      if (options.wall.length !== 136) throw new MahjongError("牌山は136枚必要です");
+      this.wall = [...options.wall];
+    } else {
+      const random = options.random ?? createRandom(options.seed ?? Date.now());
+      this.wall = shuffle(createTileSet(this.rules), random);
+    }
+    this.players = SEATS.map(() => ({
+      concealed: [],
+      melds: [],
+      discards: [],
+      riichi: false,
+      doubleRiichi: false,
+      ippatsu: false,
+      draws: 0,
+      passed: [],
+      passedAfterRiichi: [],
+      forbidden: [],
+    }));
+    // 配牌: 親から順に13枚ずつ
+    for (let i = 0; i < 4; i++) {
+      const seat = ((this.dealer + i) % 4) as Seat;
+      const p = this.player(seat);
+      p.concealed = sortTiles(this.wall.slice(this.drawIndex, this.drawIndex + 13));
+      this.drawIndex += 13;
+    }
+    this.turn = this.dealer;
+  }
+
+  // ---------------------------------------------------------------- 状態の参照
+
+  get phase(): Phase {
+    return this.phaseValue;
+  }
+
+  /** 現在の手番。 */
+  get currentSeat(): Seat {
+    return this.turn;
+  }
+
+  /** 局の結果（終わっていなければ null）。 */
+  get result(): RoundResult | null {
+    return this.resultValue;
+  }
+
+  /** 山に残っているツモ可能な枚数。 */
+  get remainingTiles(): number {
+    return LIVE_WALL_SIZE - this.kanCount - this.drawIndex;
+  }
+
+  /** 供託の立直棒の本数。 */
+  get sticks(): number {
+    return this.riichiSticks;
+  }
+
+  /** 現在の持ち点。 */
+  get currentScores(): readonly number[] {
+    return [...this.scores];
+  }
+
+  /** めくられているドラ表示牌。 */
+  get doraIndicators(): readonly Tile[] {
+    return this.indicators(4, this.revealedDora);
+  }
+
+  /** 最後にツモった牌（手番の人がツモった後のみ）。 */
+  get drawnTile(): Tile | null {
+    return this.phaseValue === "discard" ? this.lastDrawn : null;
+  }
+
+  /** 直前の打牌。 */
+  get lastDiscarded(): { readonly seat: Seat; readonly tile: Tile } | null {
+    return this.lastDiscard;
+  }
+
+  /** 各プレイヤーの状態。 */
+  playerView(seat: Seat): PlayerView {
+    const p = this.player(seat);
+    return {
+      seat,
+      wind: seatWindOf(seat, this.dealer),
+      concealed: [...p.concealed],
+      melds: [...p.melds],
+      discards: p.discards.map((d) => ({ ...d })),
+      riichi: p.riichi,
+      doubleRiichi: p.doubleRiichi,
+      ippatsu: p.ippatsu,
+      score: this.scores[seat] as number,
+    };
+  }
+
+  handOf(seat: Seat): Hand {
+    const p = this.player(seat);
+    return { concealed: [...p.concealed], melds: [...p.melds] };
+  }
+
+  /** 局の情報（場風・親・本場・供託）。 */
+  get info(): RoundInfo {
+    return {
+      roundWind: this.roundWind,
+      dealer: this.dealer,
+      honba: this.honba,
+      riichiSticks: this.riichiSticks,
+    };
+  }
+
+  // ---------------------------------------------------------------- 手番の行動
+
+  /** 手番の人がツモる。山がなければ流局にして null を返す。 */
+  draw(): Tile | null {
+    this.expectPhase("draw");
+    if (this.remainingTiles <= 0) {
+      this.finishExhaustiveDraw();
+      return null;
+    }
+    const t = this.wall[this.drawIndex] as Tile;
+    this.drawIndex++;
+    this.receiveDraw(t, false);
+    return t;
+  }
+
+  /**
+   * 打牌する。
+   * @param t 捨てる牌（`"5m"` のような表記でもよい）
+   * @param options.riichi 立直を宣言するか
+   */
+  discard(t: Tile | string, options: { riichi?: boolean } = {}): void {
+    this.expectPhase("discard");
+    const p = this.player(this.turn);
+    const target = typeof t === "string" ? parseTile(t) : t;
+    const index = findTile(p.concealed, target);
+    if (index < 0) throw new MahjongError(`手牌に ${tileToString(target)} がありません`);
+    const chosen = p.concealed[index] as Tile;
+    if (p.riichi && !sameTile(chosen, this.lastDrawn)) {
+      throw new MahjongError("立直後はツモ切りしかできません");
+    }
+    if (p.forbidden.includes(chosen.kind) && this.hasNonForbiddenDiscard(p)) {
+      throw new MahjongError(`喰い替えになるため ${tileToString(chosen)} は切れません`);
+    }
+    if (options.riichi) this.assertCanRiichi(this.turn, index);
+
+    p.concealed.splice(index, 1);
+    p.concealed = sortTiles(p.concealed);
+    p.forbidden = [];
+    p.passed = [];
+    // 自分の打牌で一発は消える（立直宣言牌を除く）
+    if (p.ippatsu && !options.riichi) p.ippatsu = false;
+    p.discards.push({
+      tile: chosen,
+      called: false,
+      riichi: options.riichi === true,
+      tsumogiri: sameTile(chosen, this.lastDrawn),
+    });
+    if (options.riichi) {
+      this.pendingRiichi = this.turn;
+      p.riichi = true;
+      p.doubleRiichi = this.noCalls && p.draws === 1;
+      p.ippatsu = this.rules.ippatsu;
+    }
+    this.discardCount++;
+    this.rinshan = false;
+    this.lastDiscard = { seat: this.turn, tile: chosen };
+    if (this.pendingDoraReveal > 0) {
+      this.revealedDora += this.pendingDoraReveal;
+      this.pendingDoraReveal = 0;
+    }
+    this.phaseValue = "afterDiscard";
+  }
+
+  /** 手番の人がツモ和了する。和了できなければ例外を投げる。 */
+  tsumo(): RoundResult {
+    this.expectPhase("discard");
+    const seat = this.turn;
+    const score = this.evaluate(seat, this.lastDrawn as Tile, true);
+    if (!score.ok) throw new MahjongError(`ツモ和了できません: ${score.message}`);
+    return this.finishWin([{ seat, score, ...this.paoOf(seat, score) }], undefined);
+  }
+
+  /** 手番の人がツモ和了できるか。 */
+  canTsumo(): boolean {
+    if (this.phaseValue !== "discard" || this.lastDrawn === null) return false;
+    return this.evaluate(this.turn, this.lastDrawn, true).ok;
+  }
+
+  /** 暗槓する。 */
+  ankan(kind: TileKind | string): void {
+    this.expectPhase("discard");
+    const k = typeof kind === "string" ? parseTile(kind).kind : kind;
+    if (!this.canAnkan(k)) throw new MahjongError("暗槓できません");
+    const seat = this.turn;
+    const p = this.player(seat);
+    const tiles = p.concealed.filter((t) => t.kind === k);
+    p.concealed = p.concealed.filter((t) => t.kind !== k);
+    p.melds.push(makeMeld("ankan", tiles));
+    this.breakFirstTurnAndIppatsu();
+    // 暗槓は即座に槓ドラをめくる
+    this.revealedDora++;
+    this.kanOwners.push(seat);
+    this.drawRinshan();
+  }
+
+  /** 暗槓できるか（立直中は待ちが変わらない場合のみ）。 */
+  canAnkan(kind: TileKind): boolean {
+    if (this.phaseValue !== "discard") return false;
+    if (this.kanCount >= MAX_KANS || this.remainingTiles <= 0) return false;
+    const p = this.player(this.turn);
+    if (p.concealed.filter((t) => t.kind === kind).length !== 4) return false;
+    if (!p.riichi) return true;
+    // 立直中: ツモ牌での暗槓で、待ちが変わらないこと
+    if (this.lastDrawn?.kind !== kind) return false;
+    const before = getWaits({
+      concealed: removeOne(p.concealed, this.lastDrawn),
+      melds: p.melds,
+    });
+    const tiles = p.concealed.filter((t) => t.kind === kind);
+    const after = getWaits({
+      concealed: p.concealed.filter((t) => t.kind !== kind),
+      melds: [...p.melds, makeMeld("ankan", tiles)],
+    });
+    return before.length > 0 && before.join(",") === after.join(",");
+  }
+
+  /** 加槓する。他家は槍槓できる（`afterKakan` フェーズになる）。 */
+  kakan(kind: TileKind | string): void {
+    this.expectPhase("discard");
+    const k = typeof kind === "string" ? parseTile(kind).kind : kind;
+    const seat = this.turn;
+    const p = this.player(seat);
+    const meldIndex = p.melds.findIndex((m) => m.type === "pon" && meldKind(m) === k);
+    const tileIndex = p.concealed.findIndex((t) => t.kind === k);
+    if (meldIndex < 0 || tileIndex < 0 || p.riichi) throw new MahjongError("加槓できません");
+    if (this.kanCount >= MAX_KANS || this.remainingTiles <= 0)
+      throw new MahjongError("加槓できません");
+    const added = p.concealed[tileIndex] as Tile;
+    p.concealed.splice(tileIndex, 1);
+    const pon = p.melds[meldIndex] as Meld;
+    p.melds[meldIndex] = makeMeld("kakan", [...pon.tiles, added]);
+    this.breakFirstTurnAndIppatsu();
+    this.kakanTile = { seat, tile: added };
+    this.kanOwners.push(seat);
+    this.phaseValue = "afterKakan";
+  }
+
+  /** 九種九牌で流局にする（第一ツモで幺九牌が9種以上）。 */
+  kyuushuKyuuhai(): RoundResult {
+    this.expectPhase("discard");
+    if (!this.canKyuushuKyuuhai()) throw new MahjongError("九種九牌の条件を満たしていません");
+    return this.finishAbortiveDraw("kyuushuKyuuhai");
+  }
+
+  canKyuushuKyuuhai(): boolean {
+    if (!this.rules.abortiveDraws || this.phaseValue !== "discard") return false;
+    const p = this.player(this.turn);
+    if (!this.noCalls || p.draws !== 1) return false;
+    const kinds = new Set(p.concealed.filter((t) => isYaochu(t.kind)).map((t) => t.kind));
+    return kinds.size >= 9;
+  }
+
+  // ---------------------------------------------------------------- 他家の行動
+
+  /** 打牌（または加槓）に対して各プレイヤーができる行動。 */
+  availableCalls(): CallOptions[] {
+    if (this.phaseValue === "afterKakan" && this.kakanTile) {
+      const { seat: from, tile: t } = this.kakanTile;
+      return SEATS.filter((s) => s !== from).map((s) => ({
+        seat: s,
+        ron: this.canRon(s, t, true),
+        pon: false,
+        minkan: false,
+        chi: [],
+      }));
+    }
+    if (this.phaseValue !== "afterDiscard" || !this.lastDiscard) return [];
+    const { seat: from, tile: t } = this.lastDiscard;
+    const last = this.remainingTiles <= 0;
+    return SEATS.filter((s) => s !== from).map((s) => {
+      const p = this.player(s);
+      const same = p.concealed.filter((x) => x.kind === t.kind).length;
+      const canMeld = !last && !p.riichi;
+      return {
+        seat: s,
+        ron: this.canRon(s, t, false),
+        pon: canMeld && same >= 2,
+        minkan: canMeld && same >= 3 && this.kanCount < MAX_KANS,
+        chi: canMeld && s === nextSeat(from) ? chiOptions(p.concealed, t) : [],
+      };
+    });
+  }
+
+  /** ロンする（複数人を同時に指定できる）。 */
+  ron(seats: Seat | readonly Seat[]): RoundResult {
+    const list = (Array.isArray(seats) ? seats : [seats]) as Seat[];
+    const chankan = this.phaseValue === "afterKakan";
+    if (!chankan) this.expectPhase("afterDiscard");
+    const source = chankan ? this.kakanTile : this.lastDiscard;
+    if (!source || list.length === 0) throw new MahjongError("ロンできる牌がありません");
+    if (new Set(list).size !== list.length || list.includes(source.seat)) {
+      throw new MahjongError("ロンする人の指定が不正です");
+    }
+    if (list.length === 3 && this.rules.sanchahouIsDraw)
+      return this.finishAbortiveDraw("sanchahou");
+
+    // 頭ハネ: 放銃者の下家に近い順に並べ、ダブロンなしなら先頭だけ
+    const ordered = [...list].sort(
+      (a, b) => ((a - source.seat + 4) % 4) - ((b - source.seat + 4) % 4),
+    );
+    const winners = this.rules.allowMultipleRon ? ordered : ordered.slice(0, 1);
+    const wins: RoundWin[] = winners.map((seat) => {
+      if (!this.canRon(seat, source.tile, chankan)) {
+        throw new MahjongError(`席${seat}はロンできません`);
+      }
+      const score = this.evaluate(seat, source.tile, false, chankan);
+      if (!score.ok) throw new MahjongError(score.message);
+      return { seat, score, ...this.paoOf(seat, score) };
+    });
+    // 立直宣言牌でのロンは立直不成立（供託しない）
+    this.pendingRiichi = null;
+    return this.finishWin(wins, source.seat);
+  }
+
+  /** ポンする。 */
+  pon(seat: Seat): void {
+    const { from, tile: t } = this.takeDiscardFor(seat, "pon");
+    const p = this.player(seat);
+    const used = takeTiles(p, t.kind, 2);
+    p.melds.push(makeMeld("pon", [...used, t]));
+    this.afterMeldCall(seat, from, t);
+    p.forbidden = this.rules.kuikaeForbidden ? [t.kind] : [];
+    this.phaseValue = "discard";
+    this.lastDrawn = null;
+  }
+
+  /** チーする。`tiles` は手牌から出す2枚（省略時は最初の候補）。 */
+  chi(seat: Seat, tiles?: readonly [Tile | string, Tile | string]): void {
+    const { from, tile: t } = this.takeDiscardFor(seat, "chi");
+    const p = this.player(seat);
+    const options = chiOptions(p.concealed, t);
+    let pair: readonly [Tile, Tile] | undefined;
+    if (tiles) {
+      const want = tiles.map((x) => (typeof x === "string" ? parseTile(x) : x));
+      pair = options.find(
+        (o) =>
+          (sameTile(o[0], want[0] ?? null) && sameTile(o[1], want[1] ?? null)) ||
+          (sameTile(o[0], want[1] ?? null) && sameTile(o[1], want[0] ?? null)),
+      );
+    } else {
+      pair = options[0];
+    }
+    if (!pair) throw new MahjongError("その組み合わせではチーできません");
+    for (const x of pair) p.concealed.splice(findTile(p.concealed, x), 1);
+    p.melds.push(makeMeld("chi", [pair[0], pair[1], t]));
+    this.afterMeldCall(seat, from, t);
+    p.forbidden = this.rules.kuikaeForbidden ? kuikaeKinds(t.kind, pair) : [];
+    this.phaseValue = "discard";
+    this.lastDrawn = null;
+  }
+
+  /** 大明槓する。 */
+  minkan(seat: Seat): void {
+    if (this.kanCount >= MAX_KANS) throw new MahjongError("これ以上槓できません");
+    const { from, tile: t } = this.takeDiscardFor(seat, "minkan");
+    const p = this.player(seat);
+    const used = takeTiles(p, t.kind, 3);
+    p.melds.push(makeMeld("minkan", [...used, t]));
+    this.afterMeldCall(seat, from, t);
+    this.kanOwners.push(seat);
+    this.turn = seat;
+    this.drawRinshan();
+  }
+
+  /** 誰も鳴かず・ロンせず、次へ進む。 */
+  pass(): void {
+    if (this.phaseValue === "afterKakan" && this.kakanTile) {
+      // 槍槓の見逃しもフリテンになる
+      this.recordPassed(this.kakanTile.seat, this.kakanTile.tile);
+      this.kakanTile = null;
+      // 加槓は打牌後に槓ドラをめくる
+      this.pendingDoraReveal++;
+      this.phaseValue = "discard";
+      this.drawRinshan();
+      return;
+    }
+    this.expectPhase("afterDiscard");
+    const { seat: from, tile: t } = this.lastDiscard as { seat: Seat; tile: Tile };
+    this.recordPassed(from, t);
+    this.confirmRiichi();
+    if (this.checkAbortiveAfterDiscard()) return;
+    if (this.remainingTiles <= 0) {
+      this.finishExhaustiveDraw();
+      return;
+    }
+    this.turn = nextSeat(from);
+    this.phaseValue = "draw";
+  }
+
+  // ---------------------------------------------------------------- 内部処理
+
+  private player(seat: Seat): PlayerState {
+    return this.players[seat] as PlayerState;
+  }
+
+  private indicators(offset: number, count: number): Tile[] {
+    const dead = this.wall.slice(LIVE_WALL_SIZE);
+    const result: Tile[] = [];
+    for (let i = 0; i < count; i++) result.push(dead[offset + i * 2] as Tile);
+    return result;
+  }
+
+  private expectPhase(phase: Phase): void {
+    if (this.phaseValue !== phase) {
+      throw new MahjongError(`今は ${phase} の場面ではありません（現在: ${this.phaseValue}）`);
+    }
+  }
+
+  private receiveDraw(t: Tile, rinshan: boolean): void {
+    const p = this.player(this.turn);
+    p.concealed = sortTiles([...p.concealed, t]);
+    p.draws++;
+    this.lastDrawn = t;
+    this.rinshan = rinshan;
+    this.phaseValue = "discard";
+  }
+
+  private drawRinshan(): void {
+    const dead = this.wall.slice(LIVE_WALL_SIZE);
+    const t = dead[this.kanCount] as Tile;
+    this.kanCount++;
+    this.receiveDraw(t, true);
+  }
+
+  private breakFirstTurnAndIppatsu(): void {
+    this.noCalls = false;
+    for (const p of this.players) p.ippatsu = false;
+  }
+
+  private confirmRiichi(): void {
+    if (this.pendingRiichi === null) return;
+    const seat = this.pendingRiichi;
+    this.scores[seat] = (this.scores[seat] as number) - 1000;
+    this.riichiSticks++;
+    this.pendingRiichi = null;
+  }
+
+  private takeDiscardFor(seat: Seat, action: "pon" | "chi" | "minkan"): { from: Seat; tile: Tile } {
+    this.expectPhase("afterDiscard");
+    const call = this.availableCalls().find((c) => c.seat === seat);
+    const ok =
+      call &&
+      (action === "pon" ? call.pon : action === "minkan" ? call.minkan : call.chi.length > 0);
+    if (!ok) throw new MahjongError(`席${seat}は${action}できません`);
+    const { seat: from, tile } = this.lastDiscard as { seat: Seat; tile: Tile };
+    // 鳴かれた打牌の扱い: 立直宣言牌が鳴かれても立直は成立する
+    this.recordPassed(from, tile, seat);
+    this.confirmRiichi();
+    const discards = this.player(from).discards;
+    const last = discards[discards.length - 1];
+    if (last) last.called = true;
+    return { from, tile };
+  }
+
+  private afterMeldCall(seat: Seat, from: Seat, t: Tile): void {
+    this.breakFirstTurnAndIppatsu();
+    this.turn = seat;
+    if (this.rules.pao) this.updatePao(seat, from, t);
+  }
+
+  private updatePao(seat: Seat, from: Seat, t: Tile): void {
+    const p = this.player(seat);
+    const exposed = p.melds.filter((m) => m.type !== "chi").map(meldKind);
+    if (isDragon(t.kind) && exposed.filter(isDragon).length === 3) p.pao = from;
+    if (isWind(t.kind) && exposed.filter(isWind).length === 4) p.pao = from;
+  }
+
+  private paoOf(seat: Seat, score: ScoreResult): { pao?: Seat } {
+    const pao = this.player(seat).pao;
+    if (pao === undefined) return {};
+    const ids = score.yaku.map((y) => y.id);
+    if (ids.includes("daisangen") || ids.includes("daisuushii")) return { pao };
+    return {};
+  }
+
+  /** 見逃した和了牌を記録する（同巡内フリテン・立直後フリテン）。 */
+  private recordPassed(from: Seat, t: Tile, caller?: Seat): void {
+    for (const s of SEATS) {
+      if (s === from || s === caller) continue;
+      const p = this.player(s);
+      const waits = getWaits({ concealed: p.concealed, melds: p.melds });
+      if (!waits.includes(t.kind)) continue;
+      p.passed.push(t.kind);
+      if (p.riichi) p.passedAfterRiichi.push(t.kind);
+    }
+  }
+
+  private canRon(seat: Seat, t: Tile, chankan: boolean): boolean {
+    const p = this.player(seat);
+    const hand = { concealed: p.concealed, melds: p.melds };
+    const furiten = checkFuriten({
+      hand,
+      discards: p.discards.map((d) => d.tile),
+      passedSinceLastDiscard: p.passed,
+      passedAfterRiichi: p.passedAfterRiichi,
+    });
+    if (furiten.furiten || !furiten.waits.includes(t.kind)) return false;
+    return this.evaluate(seat, t, false, chankan).ok;
+  }
+
+  private evaluate(seat: Seat, winTile: Tile, tsumo: boolean, chankan = false) {
+    const p = this.player(seat);
+    const hand: Hand = tsumo
+      ? { concealed: p.concealed, melds: p.melds }
+      : { concealed: [...p.concealed, winTile], melds: p.melds };
+    const ctx: WinContext = {
+      winTile,
+      tsumo,
+      seatWind: seatWindOf(seat, this.dealer),
+      roundWind: this.roundWind,
+      riichi: p.riichi && !p.doubleRiichi,
+      doubleRiichi: p.doubleRiichi,
+      ippatsu: p.ippatsu,
+      lastTile: this.remainingTiles <= 0 && !this.rinshan && !chankan,
+      rinshan: tsumo && this.rinshan,
+      chankan,
+      firstTurn: this.noCalls && (tsumo ? p.draws === 1 : p.draws === 0),
+      doraIndicators: this.doraIndicators,
+      uraDoraIndicators: this.indicators(5, this.revealedDora),
+      honba: this.honba,
+      riichiSticks: this.riichiSticks,
+    };
+    return calculateScore(hand, ctx, this.rules);
+  }
+
+  private assertCanRiichi(seat: Seat, discardIndex: number): void {
+    const p = this.player(seat);
+    if (p.riichi) throw new MahjongError("すでに立直しています");
+    if (!isMenzen({ concealed: p.concealed, melds: p.melds })) {
+      throw new MahjongError("副露していると立直できません");
+    }
+    if ((this.scores[seat] as number) < this.rules.riichiMinPoints) {
+      throw new MahjongError("持ち点が足りないため立直できません");
+    }
+    if (this.remainingTiles < this.rules.riichiMinRemainingTiles) {
+      throw new MahjongError("山の残りが少ないため立直できません");
+    }
+    const rest = p.concealed.filter((_, i) => i !== discardIndex);
+    if (!isTenpai({ concealed: rest, melds: p.melds })) {
+      throw new MahjongError("聴牌していないため立直できません");
+    }
+  }
+
+  private hasNonForbiddenDiscard(p: PlayerState): boolean {
+    return p.concealed.some((t) => !p.forbidden.includes(t.kind));
+  }
+
+  private checkAbortiveAfterDiscard(): boolean {
+    if (!this.rules.abortiveDraws) return false;
+    // 四風連打: 第一巡の4枚がすべて同じ風牌
+    if (this.noCalls && this.discardCount === 4) {
+      const firsts = SEATS.map((s) => this.player(s).discards[0]?.tile.kind);
+      const k = firsts[0];
+      if (k !== undefined && isWind(k) && firsts.every((x) => x === k)) {
+        this.finishAbortiveDraw("suufonRenda");
+        return true;
+      }
+    }
+    // 四家立直
+    if (this.players.every((p) => p.riichi)) {
+      this.finishAbortiveDraw("suuchaRiichi");
+      return true;
+    }
+    // 四槓散了: 4つ目の槓が2人以上によるもの
+    if (this.kanCount === MAX_KANS && new Set(this.kanOwners).size > 1) {
+      this.finishAbortiveDraw("suukaikan");
+      return true;
+    }
+    return false;
+  }
+
+  private applyDeltas(deltas: Deltas): void {
+    for (const s of SEATS) this.scores[s] = (this.scores[s] as number) + deltas[s];
+  }
+
+  private finish(result: RoundResult): RoundResult {
+    this.resultValue = result;
+    this.phaseValue = "ended";
+    return result;
+  }
+
+  private finishWin(wins: RoundWin[], loser: Seat | undefined): RoundResult {
+    const deltas = settleWin({
+      wins: wins.map((w) => ({
+        winner: w.seat,
+        base: basePoints(w.score.han, w.score.fu, w.score.yakuman, this.rules).base,
+        ...(w.pao !== undefined ? { pao: w.pao } : {}),
+      })),
+      ...(loser !== undefined ? { loser } : {}),
+      dealer: this.dealer,
+      honba: this.honba,
+      riichiSticks: this.riichiSticks,
+      rules: this.rules,
+    });
+    this.applyDeltas(deltas);
+    this.riichiSticks = 0;
+    const outcome: RoundOutcome = { type: "win", winners: wins.map((w) => w.seat) };
+    return this.finish({
+      type: loser === undefined ? "tsumo" : "ron",
+      wins,
+      ...(loser !== undefined ? { loser } : {}),
+      deltas,
+      next: stripRepeat(nextRound(this.info, outcome, 0)),
+    });
+  }
+
+  private finishExhaustiveDraw(): void {
+    const tenpai = SEATS.map((s) => isTenpai(this.handOf(s)));
+    const nagashi = this.rules.nagashiMangan
+      ? SEATS.filter((s) => {
+          const ds = this.player(s).discards;
+          return ds.length > 0 && ds.every((d) => !d.called && YAOCHU_KINDS.includes(d.tile.kind));
+        })
+      : [];
+    const deltas =
+      nagashi.length > 0
+        ? settleNagashiMangan(nagashi, this.dealer, this.rules)
+        : settleExhaustiveDraw(tenpai, this.rules);
+    this.applyDeltas(deltas);
+    const outcome: RoundOutcome = {
+      type: "exhaustiveDraw",
+      dealerTenpai: tenpai[this.dealer] === true,
+    };
+    this.finish({
+      type: "exhaustiveDraw",
+      tenpai,
+      nagashiMangan: nagashi,
+      deltas,
+      next: stripRepeat(nextRound(this.info, outcome, this.riichiSticks)),
+    });
+  }
+
+  private finishAbortiveDraw(reason: AbortiveReason): RoundResult {
+    const deltas = zeroDeltas();
+    return this.finish({
+      type: "abortiveDraw",
+      reason,
+      deltas,
+      next: stripRepeat(nextRound(this.info, { type: "abortiveDraw" }, this.riichiSticks)),
+    });
+  }
+}
+
+function stripRepeat(info: RoundInfo & { dealerRepeats: boolean }): RoundInfo {
+  const { dealerRepeats: _, ...rest } = info;
+  return rest;
+}
+
+function sameTile(a: Tile, b: Tile | null): boolean {
+  return b !== null && a.kind === b.kind && a.red === b.red;
+}
+
+/** 赤の指定が一致する牌を優先して探し、なければ同じ種類の牌を探す。 */
+function findTile(tiles: readonly Tile[], t: Tile): number {
+  const exact = tiles.findIndex((x) => sameTile(x, t));
+  return exact >= 0 ? exact : tiles.findIndex((x) => x.kind === t.kind);
+}
+
+function removeOne(tiles: readonly Tile[], t: Tile): Tile[] {
+  const result = [...tiles];
+  result.splice(findTile(result, t), 1);
+  return result;
+}
+
+/** 手牌から指定の種類を n 枚取り出す（赤5を優先して副露に使う）。 */
+function takeTiles(p: PlayerState, kind: TileKind, n: number): Tile[] {
+  const candidates = p.concealed
+    .filter((t) => t.kind === kind)
+    .sort((a, b) => Number(b.red) - Number(a.red))
+    .slice(0, n);
+  for (const t of candidates) p.concealed.splice(findTile(p.concealed, t), 1);
+  return candidates;
+}
+
+/** チーに使える手牌2枚の組み合わせ（赤5の有無で別の候補にする）。 */
+export function chiOptions(concealed: readonly Tile[], t: Tile): [Tile, Tile][] {
+  if (isHonor(t.kind)) return [];
+  const n = numberOf(t.kind);
+  const pick = (kind: TileKind): Tile[] => {
+    if (suitOf(kind) !== suitOf(t.kind)) return [];
+    const found = concealed.filter((x) => x.kind === kind);
+    const normal = found.find((x) => !x.red);
+    const red = found.find((x) => x.red);
+    return [normal, red].filter((x): x is Tile => x !== undefined);
+  };
+  const result: [Tile, Tile][] = [];
+  const offsets: [number, number][] = [];
+  if (n >= 3) offsets.push([-2, -1]);
+  if (n >= 2 && n <= 8) offsets.push([-1, 1]);
+  if (n <= 7) offsets.push([1, 2]);
+  for (const [a, b] of offsets) {
+    for (const x of pick(t.kind + a)) for (const y of pick(t.kind + b)) result.push([x, y]);
+  }
+  return result;
+}
+
+/** 喰い替えで打牌できない牌（鳴いた牌と、両面の反対側の筋）。 */
+function kuikaeKinds(called: TileKind, pair: readonly [Tile, Tile]): TileKind[] {
+  const kinds = [called];
+  const [a, b] = [pair[0].kind, pair[1].kind].sort((x, y) => x - y) as [number, number];
+  const n = numberOf(called);
+  if (a === called + 1 && b === called + 2 && n <= 6) kinds.push(called + 3);
+  if (a === called - 2 && b === called - 1 && n >= 4) kinds.push(called - 3);
+  return kinds;
+}

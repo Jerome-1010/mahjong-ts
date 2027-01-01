@@ -54,6 +54,14 @@ export interface RuleConfig {
   readonly sanchahouIsDraw: boolean;
   /** ダブロン（頭ハネではなく2人とも和了）を認めるか。既定: true */
   readonly allowMultipleRon: boolean;
+  /** 喰い替え（鳴いた牌と同じ牌・筋の牌をすぐ切ること）を禁止するか。既定: true */
+  readonly kuikaeForbidden: boolean;
+  /** 立直に必要な持ち点。既定: 1000 */
+  readonly riichiMinPoints: number;
+  /** 立直に必要な山の残り枚数。既定: 4（残り4枚未満では立直できない） */
+  readonly riichiMinRemainingTiles: number;
+  /** 大三元・大四喜の包（責任払い）を採用するか。既定: true */
+  readonly pao: boolean;
 }
 
 export const DEFAULT_RULES: RuleConfig = {
@@ -81,6 +89,10 @@ export const DEFAULT_RULES: RuleConfig = {
   abortiveDraws: true,
   sanchahouIsDraw: false,
   allowMultipleRon: true,
+  kuikaeForbidden: true,
+  riichiMinPoints: 1000,
+  riichiMinRemainingTiles: 4,
+  pao: true,
 };
 
 /** 一部だけ指定した設定を既定値と合わせる。 */
