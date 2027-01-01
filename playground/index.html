@@ -12,6 +12,10 @@
       fieldset { border: 1px solid #ccc; border-radius: 6px; margin: 1rem 0; }
       pre { background: #f4f4f4; padding: 1rem; border-radius: 6px; white-space: pre-wrap; }
       pre.error { background: #fdecea; }
+      #palette { display: flex; flex-wrap: wrap; gap: 2px; margin: 0.5rem 0; }
+      button.tile { font-size: 2rem; line-height: 1; padding: 0 0.1rem; background: none; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+      button.tile.red { border-color: #d33; }
+      #preview { font-size: 2.2rem; min-height: 2.5rem; }
       @media (prefers-color-scheme: dark) {
         body { background: #1e1e1e; color: #ddd; }
         pre { background: #2a2a2a; }
@@ -25,6 +29,16 @@
 
     <form id="form">
       <label>手牌 <input type="text" name="hand" value="34m567p22s340678s" /></label>
+      <div id="preview" role="img" aria-label="手牌の絵"></div>
+      <fieldset>
+        <legend>牌をクリックして入力</legend>
+        <label><input type="radio" name="target" value="hand" checked /> 手牌に足す</label>
+        <label><input type="radio" name="target" value="win" /> 和了牌にする</label>
+        <label><input type="radio" name="target" value="dora" /> ドラ表示牌に足す</label>
+        <div id="palette"></div>
+        <button type="button" id="backspace">最後の1枚を消す</button>
+        <button type="button" id="clear">手牌を空にする</button>
+      </fieldset>
       <label>和了牌 <input type="text" name="win" value="2m" /></label>
       <fieldset>
         <legend>状況</legend>

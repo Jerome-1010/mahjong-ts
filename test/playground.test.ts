@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error JavaScript のファイルなので型宣言がない
-import { mount, scoreFromForm, shantenFromForm } from "../playground/logic.js";
+import {
+  addTile,
+  mount,
+  PALETTE,
+  previewHand,
+  removeLastTile,
+  scoreFromForm,
+  shantenFromForm,
+  // @ts-expect-error JavaScript のファイルなので型宣言がない
+} from "../playground/logic.js";
 import * as api from "../src/index.js";
 
 const base = {
@@ -23,6 +31,7 @@ describe("ブラウザの点数計算ページ", () => {
     const r = scoreFromForm(api, base);
     expect(r.ok).toBe(true);
     expect(r.text).toContain("跳満 3000-6000");
+    expect(r.text).toContain("Yaku (English): Riichi, Menzen Tsumo, Tanyao, Pinfu");
   });
 
   it("入力が不正ならエラーを返す", () => {
@@ -64,13 +73,44 @@ function fakePage(values: Record<string, string | boolean>) {
   };
   const result = { textContent: "", className: "" };
   const shanten = { textContent: "" };
-  const byId: Record<string, unknown> = { form, result, shanten };
+  const preview = { textContent: "" };
+  type FakeButton = { textContent: string; title: string; click: () => void };
+  const buttons: FakeButton[] = [];
+  const palette = { appendChild: (b: FakeButton) => buttons.push(b) };
+  const makeButton = () => {
+    const b = {
+      textContent: "",
+      title: "",
+      type: "",
+      className: "",
+      click: () => {},
+      addEventListener: (_: string, fn: () => void) => {
+        b.click = fn;
+      },
+    };
+    return b;
+  };
+  const backspace = makeButton();
+  const clear = makeButton();
+  const byId: Record<string, unknown> = {
+    form,
+    result,
+    shanten,
+    preview,
+    palette,
+    backspace,
+    clear,
+  };
   return {
-    doc: { getElementById: (id: string) => byId[id] },
+    doc: { getElementById: (id: string) => byId[id], createElement: makeButton },
     elements,
     listeners,
     result,
     shanten,
+    preview,
+    buttons,
+    backspace,
+    clear,
   };
 }
 
@@ -119,5 +159,51 @@ describe("ページ全体の動き（ブラウザなし）", () => {
     expect(html).toContain("mount(document, api)");
     for (const id of ["form", "result", "shanten"]) expect(html).toContain(`id="${id}"`);
     for (const name of Object.keys(initial)) expect(html).toContain(`name="${name}"`);
+  });
+});
+
+describe("牌をクリックして入力する", () => {
+  it("手牌に足すと並べ直し、和了牌は置き換え、ドラ表示牌は足す", () => {
+    expect(addTile(api, "123m", "hand", "5p")).toBe("123m5p");
+    expect(addTile(api, "5p [111z]", "hand", "1m")).toBe("1m5p [111z]");
+    expect(addTile(api, "2m", "win", "3s")).toBe("3s");
+    expect(addTile(api, "1m", "dora", "0p")).toBe("1m0p");
+    expect(addTile(api, "12x", "hand", "1m")).toBe("12x1m");
+  });
+
+  it("最後の1枚を消し、手牌を牌の絵で表す", () => {
+    expect(removeLastTile(api, "123m5p")).toBe("123m");
+    expect(previewHand(api, "12m")).toBe("🀇🀈");
+    expect(previewHand(api, "12x")).toBe("");
+  });
+
+  it("ページの牌のボタンで手牌を作ると、絵と結果が更新される", () => {
+    const page = fakePage({
+      hand: "",
+      win: "2m",
+      tsumo: true,
+      riichi: true,
+      ippatsu: false,
+      seat: "2z",
+      round: "1z",
+      dora: "",
+      ura: "",
+      honba: "0",
+      sanma: false,
+      kita: "0",
+      target: "hand",
+    });
+    mount(page.doc, api);
+    expect(page.buttons).toHaveLength(PALETTE.length);
+    const press = (n: string) => page.buttons.find((b) => b.title === n)?.click();
+    for (const n of ["3m", "4m", "5p", "6p", "7p", "2s", "2s", "3s", "4s", "0s", "6s", "7s", "8s"])
+      press(n);
+    expect(page.elements.hand?.value).toBe("34m567p22340678s");
+    expect(page.preview.textContent.length).toBeGreaterThan(0);
+    expect(page.result.textContent).toContain("門前清自摸和");
+    page.backspace.click();
+    expect(page.elements.hand?.value).toBe("34m567p2234067s");
+    page.clear.click();
+    expect(page.elements.hand?.value).toBe("");
   });
 });
