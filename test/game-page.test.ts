@@ -76,6 +76,28 @@ describe("ブラウザの対局（画面なし）", () => {
     expect(riichi).toBeGreaterThan(0);
   });
 
+  it("成績を数え、保存したものから同じ局面を再開できる", () => {
+    const g: Game = new BrowserGame(api, { seed: 4, length: "tonpuu" });
+    playSimply(g, { riichi: true, pon: true });
+    const st = (
+      g as unknown as { stats(): { rounds: number; wins: number; dealIns: number } }
+    ).stats();
+    expect(st.rounds).toBe(g.game.history.length);
+    expect(st.wins + st.dealIns).toBeLessThanOrEqual(st.rounds);
+
+    const h: Game = new BrowserGame(api, { seed: 9, length: "tonpuu" });
+    for (let i = 0; i < 40 && h.mode !== "gameEnd"; i++) {
+      const a = h.actions();
+      if (h.mode === "discard") h.discard((a.discards as string[])[0] as string);
+      else if (h.mode === "call") h.call("pass");
+      else h.nextRound();
+    }
+    const saved = JSON.parse(JSON.stringify((h as unknown as { toSave(): unknown }).toSave()));
+    const restored: Game = BrowserGame.fromSave(api, saved);
+    expect(JSON.stringify(restored.view())).toBe(JSON.stringify(h.view()));
+    expect(() => BrowserGame.fromSave(api, { version: 2 })).toThrow();
+  });
+
   it("三人麻雀でも最後まで打てる", () => {
     const g: Game = new BrowserGame(api, { seed: 3, length: "tonpuu", sanma: true });
     for (let i = 0; i < 3000 && g.mode !== "gameEnd"; i++) {

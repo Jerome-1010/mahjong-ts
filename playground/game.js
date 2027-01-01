@@ -12,18 +12,93 @@ export class BrowserGame {
    * @param {typeof import("../src/index.js")} api
    * @param {{ seed?: number, length?: "tonpuu" | "hanchan", level?: "basic" | "standard" | "strong", sanma?: boolean }} [options]
    */
-  constructor(api, options = {}) {
+  constructor(api, options = {}, restore = null) {
     this.api = api;
     this.human = 0;
-    this.bot = { level: options.level ?? "standard" };
-    this.game = new api.Game({
+    /** 保存や再開に使う、対局の設定（シードを含む）。 */
+    this.options = {
       seed: options.seed ?? Date.now(),
       length: options.length ?? "tonpuu",
-      ...(options.sanma ? { rules: { players: 3 } } : {}),
+      level: options.level ?? "standard",
+      sanma: options.sanma === true,
+    };
+    this.bot = { level: this.options.level };
+    this.game = new api.Game({
+      seed: this.options.seed,
+      length: this.options.length,
+      ...(this.options.sanma ? { rules: { players: 3 } } : {}),
     });
     /** @type {string[]} 局の結果の記録 */
     this.log = [];
-    this.run();
+    this.tally = { rounds: 0, wins: 0, dealIns: 0, riichi: 0, calls: 0, winPoints: 0 };
+    if (restore) this.restore(restore);
+    else this.run();
+  }
+
+  /**
+   * 途中の対局を JSON にできる形で返す。シードと各局の操作の列だけを持ち、
+   * 再開するときは同じシードで局を作り直して操作をやり直す。
+   */
+  toSave() {
+    return {
+      version: 1,
+      options: this.options,
+      rounds: this.game.roundRecords().map((r) => r.actions),
+    };
+  }
+
+  /** 保存したものから対局を再開する。形が合わなければ例外を投げる。 */
+  static fromSave(api, save) {
+    if (!save || save.version !== 1 || !Array.isArray(save.rounds)) {
+      throw new Error("保存された対局の形が正しくありません");
+    }
+    return new BrowserGame(api, save.options ?? {}, save.rounds);
+  }
+
+  restore(rounds) {
+    rounds.forEach((actions, i) => {
+      const round = this.round;
+      for (const a of actions) round.apply(a);
+      if (round.result) this.recordRound(round);
+      if (i < rounds.length - 1) {
+        if (!round.result) throw new Error("保存された対局の途中の局が終わっていません");
+        this.game.advance();
+      }
+    });
+    if (this.round.phase !== "ended") this.run();
+  }
+
+  /** この対局での自分の成績（局数、和了・放銃・立直・副露の回数と、和了の平均点）。 */
+  stats() {
+    const t = this.tally;
+    return {
+      rounds: t.rounds,
+      wins: t.wins,
+      dealIns: t.dealIns,
+      riichi: t.riichi,
+      calls: t.calls,
+      averageWin: t.wins > 0 ? Math.round(t.winPoints / t.wins) : 0,
+    };
+  }
+
+  /** 終わった局を成績と記録に加える。 */
+  recordRound(round) {
+    const human = this.human;
+    const t = this.tally;
+    const events = round.events;
+    t.rounds++;
+    t.riichi += events.filter((e) => e.type === "riichiAccepted" && e.seat === human).length;
+    t.calls += events.filter((e) => e.type === "call" && e.seat === human).length;
+    const result = round.result;
+    if (result && (result.type === "ron" || result.type === "tsumo")) {
+      for (const w of result.wins) {
+        if (w.seat !== human) continue;
+        t.wins++;
+        t.winPoints += w.score.payment.handPoints;
+      }
+      if (result.type === "ron" && result.loser === human) t.dealIns++;
+    }
+    if (result) this.log.push(this.api.formatRoundResult(round.info, result));
   }
 
   get round() {
@@ -76,7 +151,7 @@ export class BrowserGame {
         seat === human ? null : api.botCallDecision(round, seat, this.bot),
       );
     }
-    if (round.result) this.log.push(api.formatRoundResult(round.info, round.result));
+    if (round.result) this.recordRound(round);
   }
 
   /** 人の打牌。`riichi` で立直を宣言する。 */
@@ -263,8 +338,37 @@ function orderHand(hand, drawn) {
  * @param {typeof import("../src/index.js")} api
  * @param {ConstructorParameters<typeof BrowserGame>[1]} [options]
  */
+const SAVE_KEY = "mahjong-ts:game";
+
 export function mountGame(doc, api, options = {}) {
   const el = (id) => doc.getElementById(id);
+  // 途中の対局をブラウザに保存して、次に開いたときに続きから打てるようにする
+  const storage = (() => {
+    if (options.storage !== undefined) return options.storage;
+    try {
+      return doc.defaultView?.localStorage ?? null;
+    } catch {
+      // file:// で開いたときなど、保存できない環境では保存しない
+      return null;
+    }
+  })();
+  const save = () => {
+    if (!storage) return;
+    try {
+      if (game.mode === "gameEnd") storage.removeItem(SAVE_KEY);
+      else storage.setItem(SAVE_KEY, JSON.stringify(game.toSave()));
+    } catch {
+      // 保存できなくても対局は続けられる
+    }
+  };
+  const load = () => {
+    try {
+      const text = storage?.getItem(SAVE_KEY);
+      return text ? BrowserGame.fromSave(api, JSON.parse(text)) : null;
+    } catch {
+      return null;
+    }
+  };
   // 設定欄（東風・半荘、ボットの強さ、ヒント）があればその値を使う
   const settings = () => {
     const length = el("length")?.value;
@@ -275,8 +379,10 @@ export function mountGame(doc, api, options = {}) {
       ...(level === "basic" || level === "standard" || level === "strong" ? { level } : {}),
     };
   };
-  let game = new BrowserGame(api, settings());
+  let game = load() ?? new BrowserGame(api, settings());
   let riichiMode = false;
+  /** キーボードで選んでいる手牌の位置（-1 なら右端） */
+  let selected = -1;
   const showHint = () => el("hint")?.checked === true;
   const glyph = (notation) => api.tileToUnicode(api.parseTile(notation));
 
@@ -361,10 +467,15 @@ export function mountGame(doc, api, options = {}) {
       b.disabled = !canDiscard.has(n);
       return b;
     };
-    hand.replaceChildren(
+    const tileButtons = [
       ...rest.map((n) => tileButton(n)),
       ...(drawn ? [tileButton(drawn, "drawn")] : []),
-    );
+    ];
+    const enabled = tileButtons.filter((b) => !b.disabled);
+    if (selected >= enabled.length) selected = enabled.length - 1;
+    const chosen = enabled.at(selected < 0 ? -1 : selected);
+    if (chosen && mode === "discard") chosen.className = `${chosen.className} selected`;
+    hand.replaceChildren(...tileButtons);
 
     const bar = el("actions");
     const items = [];
@@ -420,12 +531,63 @@ export function mountGame(doc, api, options = {}) {
     const lines = [...v.log].reverse();
     if (v.final) lines.unshift(["終局", ...v.final].join("\n"));
     log.textContent = lines.join("\n\n");
+
+    const stats = el("stats");
+    if (stats) {
+      const st = game.stats();
+      stats.textContent =
+        st.rounds === 0
+          ? ""
+          : `あなたの成績（${st.rounds}局）: 和了 ${st.wins}回${st.wins > 0 ? `（平均 ${st.averageWin}点）` : ""}・放銃 ${st.dealIns}回・立直 ${st.riichi}回・副露 ${st.calls}回`;
+    }
+    save();
   }
 
   el("newGame")?.addEventListener("click", () => {
     game = new BrowserGame(api, { ...settings(), seed: Date.now() });
     riichiMode = false;
+    selected = -1;
     render();
+  });
+
+  // キーボード操作: ←→で牌を選び Enter で切る、1〜9 で左から n 番目を切る、
+  // T=ツモ、R=立直、Esc=見送る、Enter=次の局へ
+  doc.addEventListener?.("keydown", (e) => {
+    const target = e.target;
+    if (target && (target.tagName === "INPUT" || target.tagName === "SELECT")) return;
+    const mode = game.mode;
+    const actionButton = (label) =>
+      [...(el("actions")?.querySelectorAll?.("button") ?? [])].find((b) =>
+        b.textContent.startsWith(label),
+      );
+    const enabledTiles = () =>
+      [...(el("hand")?.querySelectorAll?.("button") ?? [])].filter((b) => !b.disabled);
+    let handled = true;
+    if (mode === "discard") {
+      const tiles = enabledTiles();
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const current = selected < 0 ? tiles.length - 1 : selected;
+        const next = current + (e.key === "ArrowLeft" ? -1 : 1);
+        selected = Math.max(0, Math.min(tiles.length - 1, next));
+        render();
+      } else if (e.key === "Enter" || e.key === " ") {
+        tiles.at(selected < 0 ? -1 : selected)?.click();
+        selected = -1;
+      } else if (/^[1-9]$/.test(e.key)) {
+        tiles[Number(e.key) - 1]?.click();
+        selected = -1;
+      } else if (e.key === "t" || e.key === "T") {
+        actionButton("ツモ")?.click();
+      } else if (e.key === "r" || e.key === "R") {
+        actionButton("立直")?.click();
+      } else handled = false;
+    } else if (mode === "call") {
+      if (e.key === "Escape") actionButton("見送る")?.click();
+      else handled = false;
+    } else if (mode === "roundEnd" && e.key === "Enter") {
+      actionButton("次の局へ")?.click();
+    } else handled = false;
+    if (handled) e.preventDefault?.();
   });
   el("hint")?.addEventListener("change", () => render());
 

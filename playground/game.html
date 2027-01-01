@@ -22,6 +22,8 @@
       .hint { color: #666; }
       #settings { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.8rem; }
       button.tile.hint { outline: 3px solid #3a3; }
+      button.tile.selected { transform: translateY(-0.4rem); }
+      #stats { color: #555; margin: 0.4rem 0; }
       #waits { min-height: 1.5rem; color: #1a7f37; font-weight: bold; }
       #waits.furiten { color: #c22; }
       details { margin: 0.8rem 0; }
@@ -61,6 +63,8 @@
         <li>他の人の捨て牌でロン・ポン・チー・カンができるときは、ボタンが出て止まります。鳴かないときは「見送る」を押します。</li>
         <li>聴牌すると待ち牌が緑で出ます。自分の捨て牌に待ち牌があるとフリテンで、ロンできません（赤で出ます）。</li>
         <li>「打牌のヒントを出す」にチェックすると、向聴数と受け入れ枚数が最も良い牌を緑の枠で示します。</li>
+        <li>キーボードでも打てます。←→で牌を選んで Enter で切る、1〜9 で左から数えた牌を切る、T でツモ、R で立直、Esc で見送り、局の終わりに Enter で次の局へ進みます。</li>
+        <li>途中の対局はブラウザに保存され、次に開いたときに続きから打てます。「新しい対局」で最初からになります。</li>
         <li>ルールは赤ドラ3枚・喰いタンありの一般的なリーチ麻雀です。</li>
       </ul>
     </details>
@@ -68,6 +72,7 @@
     <div id="table"></div>
     <div id="hand"></div>
     <div id="waits"></div>
+    <div id="stats"></div>
     <div id="actions"></div>
     <h2>局の結果</h2>
     <pre id="log"></pre>

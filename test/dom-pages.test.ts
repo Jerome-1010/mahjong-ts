@@ -12,12 +12,12 @@ import { mount } from "../playground/logic.js";
 import * as api from "../src/index.js";
 
 /** ページの HTML を読み、モジュールの script を除いて DOM にする。 */
-function load(file: string): Document {
+function load(file: string, url = "http://localhost/"): Document {
   const html = readFileSync(new URL(`../playground/${file}`, import.meta.url), "utf8").replace(
     /<script type="module">[\s\S]*?<\/script>/,
     "",
   );
-  return new JSDOM(html).window.document;
+  return new JSDOM(html, { url }).window.document;
 }
 
 describe("点数計算のページ（jsdom）", () => {
@@ -116,5 +116,56 @@ describe("対局のページ（jsdom）", () => {
       if (byId("waits").textContent?.includes("待ち")) sawWaits = true;
     }
     expect(sawWaits).toBe(true);
+  });
+
+  it("途中の対局を保存し、ページを開き直すと続きから打てる", () => {
+    const url = "http://localhost/";
+    const dom = new JSDOM(
+      readFileSync(new URL("../playground/game.html", import.meta.url), "utf8").replace(
+        /<script type="module">[\s\S]*?<\/script>/,
+        "",
+      ),
+      { url },
+    );
+    const doc = dom.window.document;
+    const page = mountGame(doc, api, { seed: 21 });
+    const hand = () => [...doc.querySelectorAll("#hand button")] as HTMLButtonElement[];
+    for (let i = 0; i < 3; i++) {
+      if (page.game.mode !== "discard") break;
+      (
+        hand()
+          .filter((b) => !b.disabled)
+          .at(-1) as HTMLButtonElement
+      ).click();
+    }
+    const saved = dom.window.localStorage.getItem("mahjong-ts:game");
+    expect(saved).not.toBeNull();
+    const before = JSON.stringify(page.game.view());
+    // 同じ保存場所で開き直す
+    const again = mountGame(doc, api, { storage: dom.window.localStorage });
+    expect(JSON.stringify(again.game.view())).toBe(before);
+    expect(again.game.mode).toBe(page.game.mode);
+  });
+
+  it("キーボードで牌を選んで切り、T・Esc・Enter で操作できる", () => {
+    const doc = load("game.html");
+    const page = mountGame(doc, api, { seed: 8, storage: null });
+    const win = doc.defaultView as Window & typeof globalThis;
+    const key = (k: string) => doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: k }));
+    expect(page.game.mode).toBe("discard");
+    key("ArrowLeft");
+    expect(doc.querySelector("#hand button.selected")).not.toBeNull();
+    const before = page.game.round.actions.length;
+    key("Enter");
+    expect(page.game.round.actions.length).toBeGreaterThan(before);
+    for (let i = 0; i < 5000 && page.game.mode !== "gameEnd"; i++) {
+      const mode = page.game.mode;
+      if (mode === "discard")
+        key(doc.querySelector("#actions button")?.textContent === "ツモ" ? "t" : "1");
+      else if (mode === "call") key("Escape");
+      else key("Enter");
+    }
+    expect(page.game.mode).toBe("gameEnd");
+    expect(doc.getElementById("stats")?.textContent).toContain("あなたの成績");
   });
 });
