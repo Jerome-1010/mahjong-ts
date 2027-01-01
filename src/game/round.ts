@@ -22,6 +22,7 @@ import {
   isDragon,
   isWind,
   isYaochu,
+  kindToString,
   parseTile,
   sortTiles,
   type Tile,
@@ -136,6 +137,34 @@ export type RoundEvent =
   | { readonly type: "dora"; readonly indicator: Tile }
   | { readonly type: "end"; readonly result: RoundResult };
 
+/**
+ * 局の中で行われた操作。JSON にそのまま保存でき、`Round.replay` で局を再現できる。
+ * 牌は MPSZ 表記（赤5は "0m" など）で持つ。
+ */
+export type RoundAction =
+  | { readonly type: "draw" }
+  | { readonly type: "discard"; readonly tile: string; readonly riichi?: boolean }
+  | { readonly type: "tsumo" }
+  | { readonly type: "ankan" | "kakan"; readonly kind: string }
+  | { readonly type: "kyuushuKyuuhai" }
+  | { readonly type: "ron"; readonly seats: readonly Seat[] }
+  | { readonly type: "pon" | "minkan"; readonly seat: Seat }
+  | { readonly type: "chi"; readonly seat: Seat; readonly tiles: readonly [string, string] }
+  | { readonly type: "pass" };
+
+/** JSON に保存できる局の記録（開始時の状態と操作の列）。 */
+export interface RoundRecord {
+  readonly rules: RuleConfig;
+  readonly roundWind: Wind;
+  readonly dealer: Seat;
+  readonly honba: number;
+  readonly riichiSticks: number;
+  readonly scores: readonly number[];
+  /** 牌山136枚（MPSZ 表記）。 */
+  readonly wall: readonly string[];
+  readonly actions: readonly RoundAction[];
+}
+
 export interface CallOptions {
   readonly seat: Seat;
   readonly ron: boolean;
@@ -193,6 +222,7 @@ export class Round {
   readonly dealer: Seat;
   readonly honba: number;
   private riichiSticks: number;
+  private readonly startSticks: number;
   private readonly scores: number[];
   private readonly wall: readonly Tile[];
   private readonly players: PlayerState[];
@@ -214,6 +244,8 @@ export class Round {
   private kanOwners: Seat[] = [];
   private resultValue: RoundResult | null = null;
   private readonly log: RoundEvent[] = [];
+  private readonly actionLog: RoundAction[] = [];
+  private readonly initialScores: readonly number[];
 
   constructor(options: RoundOptions = {}) {
     this.rules = resolveRules(options.rules);
@@ -221,7 +253,9 @@ export class Round {
     this.dealer = options.dealer ?? 0;
     this.honba = options.honba ?? 0;
     this.riichiSticks = options.riichiSticks ?? 0;
+    this.startSticks = this.riichiSticks;
     this.scores = [...(options.scores ?? [25000, 25000, 25000, 25000])];
+    this.initialScores = [...this.scores];
     if (this.scores.length !== 4) throw new MahjongError("持ち点は4人分必要です");
     if (options.wall) {
       if (options.wall.length !== 136) throw new MahjongError("牌山は136枚必要です");
@@ -255,6 +289,85 @@ export class Round {
       hands: SEATS.map((s) => [...this.player(s).concealed]),
       dora: this.doraIndicators[0] as Tile,
     });
+  }
+
+  /** これまでに行われた操作。 */
+  get actions(): readonly RoundAction[] {
+    return this.actionLog;
+  }
+
+  /** 開始時の状態と操作の列を、JSON に保存できる形で返す。 */
+  toRecord(): RoundRecord {
+    return {
+      rules: this.rules,
+      roundWind: this.roundWind,
+      dealer: this.dealer,
+      honba: this.honba,
+      riichiSticks: this.startSticks,
+      scores: this.initialScores,
+      wall: this.wall.map(tileToString),
+      actions: [...this.actionLog],
+    };
+  }
+
+  /** 記録から局を再現する。操作の列の最後まで進めた状態の Round を返す。 */
+  static replay(record: RoundRecord): Round {
+    const round = new Round({
+      rules: record.rules,
+      roundWind: record.roundWind,
+      dealer: record.dealer,
+      honba: record.honba,
+      riichiSticks: record.riichiSticks,
+      scores: record.scores,
+      wall: record.wall.map((t) => parseTile(t)),
+    });
+    for (const a of record.actions) round.apply(a);
+    return round;
+  }
+
+  /** 操作を1つ適用する。 */
+  apply(action: RoundAction): void {
+    switch (action.type) {
+      case "draw":
+        this.draw();
+        return;
+      case "discard":
+        this.discard(action.tile, { riichi: action.riichi === true });
+        return;
+      case "tsumo":
+        this.tsumo();
+        return;
+      case "ankan":
+        this.ankan(action.kind);
+        return;
+      case "kakan":
+        this.kakan(action.kind);
+        return;
+      case "kyuushuKyuuhai":
+        this.kyuushuKyuuhai();
+        return;
+      case "ron":
+        this.ron(action.seats);
+        return;
+      case "pon":
+        this.pon(action.seat);
+        return;
+      case "minkan":
+        this.minkan(action.seat);
+        return;
+      case "chi":
+        this.chi(action.seat, action.tiles);
+        return;
+      case "pass":
+        this.pass();
+        return;
+    }
+  }
+
+  private act<T>(action: RoundAction, run: () => T): T {
+    const result = run();
+    this.actionLog.push(action);
+    return result;
   }
 
   /** これまでに起きた出来事（牌譜）。 */
@@ -343,6 +456,10 @@ export class Round {
 
   /** 手番の人がツモる。山がなければ流局にして null を返す。 */
   draw(): Tile | null {
+    return this.act({ type: "draw" }, () => this.drawImpl());
+  }
+
+  private drawImpl(): Tile | null {
     this.expectPhase("draw");
     if (this.remainingTiles <= 0) {
       this.finishExhaustiveDraw();
@@ -360,6 +477,15 @@ export class Round {
    * @param options.riichi 立直を宣言するか
    */
   discard(t: Tile | string, options: { riichi?: boolean } = {}): void {
+    const chosen = this.discardImpl(t, options);
+    this.actionLog.push({
+      type: "discard",
+      tile: tileToString(chosen),
+      ...(options.riichi ? { riichi: true } : {}),
+    });
+  }
+
+  private discardImpl(t: Tile | string, options: { riichi?: boolean }): Tile {
     this.expectPhase("discard");
     const p = this.player(this.turn);
     const target = typeof t === "string" ? parseTile(t) : t;
@@ -403,10 +529,15 @@ export class Round {
       this.pendingDoraReveal = 0;
     }
     this.phaseValue = "afterDiscard";
+    return chosen;
   }
 
   /** 手番の人がツモ和了する。和了できなければ例外を投げる。 */
   tsumo(): RoundResult {
+    return this.act({ type: "tsumo" }, () => this.tsumoImpl());
+  }
+
+  private tsumoImpl(): RoundResult {
     this.expectPhase("discard");
     if (this.lastDrawn === null) throw new MahjongError("鳴いた直後はツモ和了できません");
     const seat = this.turn;
@@ -423,6 +554,11 @@ export class Round {
 
   /** 暗槓する。 */
   ankan(kind: TileKind | string): void {
+    const k = typeof kind === "string" ? parseTile(kind).kind : kind;
+    this.act({ type: "ankan", kind: kindToString(k) }, () => this.ankanImpl(k));
+  }
+
+  private ankanImpl(kind: TileKind | string): void {
     this.expectPhase("discard");
     const k = typeof kind === "string" ? parseTile(kind).kind : kind;
     if (!this.canAnkan(k)) throw new MahjongError("暗槓できません");
@@ -516,6 +652,11 @@ export class Round {
 
   /** 加槓する。他家は槍槓できる（`afterKakan` フェーズになる）。 */
   kakan(kind: TileKind | string): void {
+    const k = typeof kind === "string" ? parseTile(kind).kind : kind;
+    this.act({ type: "kakan", kind: kindToString(k) }, () => this.kakanImpl(k));
+  }
+
+  private kakanImpl(kind: TileKind | string): void {
     this.expectPhase("discard");
     const k = typeof kind === "string" ? parseTile(kind).kind : kind;
     const seat = this.turn;
@@ -537,6 +678,10 @@ export class Round {
 
   /** 九種九牌で流局にする（第一ツモで幺九牌が9種以上）。 */
   kyuushuKyuuhai(): RoundResult {
+    return this.act({ type: "kyuushuKyuuhai" }, () => this.kyuushuKyuuhaiImpl());
+  }
+
+  private kyuushuKyuuhaiImpl(): RoundResult {
     this.expectPhase("discard");
     if (!this.canKyuushuKyuuhai()) throw new MahjongError("九種九牌の条件を満たしていません");
     return this.finishAbortiveDraw("kyuushuKyuuhai");
@@ -583,6 +728,11 @@ export class Round {
 
   /** ロンする（複数人を同時に指定できる）。 */
   ron(seats: Seat | readonly Seat[]): RoundResult {
+    const list = (Array.isArray(seats) ? [...seats] : [seats]) as Seat[];
+    return this.act({ type: "ron", seats: list }, () => this.ronImpl(list));
+  }
+
+  private ronImpl(seats: Seat | readonly Seat[]): RoundResult {
     const list = (Array.isArray(seats) ? seats : [seats]) as Seat[];
     const chankan = this.phaseValue === "afterKakan";
     if (!chankan) this.expectPhase("afterDiscard");
@@ -616,6 +766,10 @@ export class Round {
 
   /** ポンする。 */
   pon(seat: Seat): void {
+    this.act({ type: "pon", seat }, () => this.ponImpl(seat));
+  }
+
+  private ponImpl(seat: Seat): void {
     const { from, tile: t } = this.takeDiscardFor(seat, "pon");
     const p = this.player(seat);
     const used = takeTiles(p, t.kind, 2);
@@ -628,9 +782,23 @@ export class Round {
 
   /** チーする。`tiles` は手牌から出す2枚（省略時は最初の候補）。 */
   chi(seat: Seat, tiles?: readonly [Tile | string, Tile | string]): void {
-    const { from, tile: t } = this.takeDiscardFor(seat, "chi");
+    const pair = this.chiImpl(seat, tiles);
+    this.actionLog.push({
+      type: "chi",
+      seat,
+      tiles: [tileToString(pair[0]), tileToString(pair[1])],
+    });
+  }
+
+  private chiImpl(
+    seat: Seat,
+    tiles?: readonly [Tile | string, Tile | string],
+  ): readonly [Tile, Tile] {
+    this.expectPhase("afterDiscard");
     const p = this.player(seat);
-    const options = chiOptions(p.concealed, t);
+    const discarded = (this.lastDiscard as { tile: Tile }).tile;
+    // 組み合わせを先に確かめてから状態を変える（不正な指定で局の状態を壊さないため）
+    const options = chiOptions(p.concealed, discarded);
     let pair: readonly [Tile, Tile] | undefined;
     if (tiles) {
       const want = tiles.map((x) => (typeof x === "string" ? parseTile(x) : x));
@@ -643,16 +811,22 @@ export class Round {
       pair = options[0];
     }
     if (!pair) throw new MahjongError("その組み合わせではチーできません");
+    const { from, tile: t } = this.takeDiscardFor(seat, "chi");
     for (const x of pair) p.concealed.splice(findTile(p.concealed, x), 1);
     this.pushCall(seat, from, makeMeld("chi", [pair[0], pair[1], t]));
     this.afterMeldCall(seat, from, t);
     p.forbidden = this.rules.kuikaeForbidden ? kuikaeKinds(t.kind, pair) : [];
     this.phaseValue = "discard";
     this.lastDrawn = null;
+    return pair;
   }
 
   /** 大明槓する。 */
   minkan(seat: Seat): void {
+    this.act({ type: "minkan", seat }, () => this.minkanImpl(seat));
+  }
+
+  private minkanImpl(seat: Seat): void {
     if (this.kanCount >= MAX_KANS) throw new MahjongError("これ以上槓できません");
     const { from, tile: t } = this.takeDiscardFor(seat, "minkan");
     const p = this.player(seat);
@@ -668,6 +842,10 @@ export class Round {
 
   /** 誰も鳴かず・ロンせず、次へ進む。 */
   pass(): void {
+    this.act({ type: "pass" }, () => this.passImpl());
+  }
+
+  private passImpl(): void {
     if (this.phaseValue === "afterKakan" && this.kakanTile) {
       // 槍槓の見逃しもフリテンになる
       this.recordPassed(this.kakanTile.seat, this.kakanTile.tile);

@@ -5,7 +5,7 @@
 import { MahjongError } from "../errors.js";
 import type { RuleOverrides } from "../rules.js";
 import { EAST } from "../tile.js";
-import { Round, type RoundResult } from "./round.js";
+import { Round, type RoundRecord, type RoundResult } from "./round.js";
 import { type FinalScore, finalScores, type RoundInfo, SEATS, type Seat } from "./settlement.js";
 import { createRandom, type Random } from "./wall.js";
 
@@ -37,6 +37,8 @@ export interface GameOptions {
 export interface GameRecord {
   readonly info: RoundInfo;
   readonly result: RoundResult;
+  /** その局の記録（`Round.replay` で再現できる）。 */
+  readonly round: RoundRecord;
   /** 局が終わった後の持ち点。 */
   readonly scores: readonly number[];
 }
@@ -93,7 +95,7 @@ export class Game {
     const info = this.current.info;
     const scores = this.current.currentScores;
     for (const s of SEATS) this.scores[s] = scores[s] as number;
-    this.records.push({ info, result, scores: [...this.scores] });
+    this.records.push({ info, result, round: this.current.toRecord(), scores: [...this.scores] });
 
     const next = result.next;
     if (this.shouldEnd(info, result, next)) {
@@ -108,6 +110,12 @@ export class Game {
     }
     this.current = this.createRound(next);
     return this.current;
+  }
+
+  /** これまでの全局の記録（進行中の局を含む）。JSON に保存して `Round.replay` で再現できる。 */
+  roundRecords(): RoundRecord[] {
+    const done = this.records.map((r) => r.round);
+    return this.finished ? done : [...done, this.current.toRecord()];
   }
 
   /** 終局時の順位とスコア。終局前は例外を投げる。 */
