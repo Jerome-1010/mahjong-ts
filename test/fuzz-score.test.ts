@@ -99,7 +99,7 @@ describe("副露を含む乱数手牌の点数計算", () => {
         continue;
       }
       scored++;
-      const ids = r.yaku.map((y) => y.id);
+      const ids: string[] = r.yaku.map((y) => y.id);
       if (!menzen) for (const id of ids) expect(MENZEN_ONLY.has(id)).toBe(false);
       if (r.yakuman > 0) {
         expect(r.han).toBe(0);
