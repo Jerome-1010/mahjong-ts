@@ -59,6 +59,44 @@ const best = analyzeDiscards(parseHand("123m456p789s11225z"))[0];
 kindToString(best.discard); // => "5z"（5zを切ると1z・2zのシャンポン待ち、受け入れ4枚）
 ```
 
+### 1局の進行
+
+`Round` は配牌から和了・流局までの1局を管理します。
+どの行動が合法かの確認、フリテン・一発・海底などの追跡、和了時の点数計算と精算まで行います。
+誰がロン・ポン・チーするかの優先順位の裁定（ロン > ポン・カン > チー）は呼び出し側で行います。
+
+```ts
+import { Round } from "mahjong-ts";
+
+const round = new Round({ seed: 42 }); // 牌山をシャッフルして配牌
+
+round.draw(); // 親がツモ
+if (round.canTsumo()) round.tsumo();
+round.discard(round.legalDiscards()[0]); // 打牌（{ riichi: true } で立直）
+
+for (const call of round.availableCalls()) {
+  // call.ron / call.pon / call.minkan / call.chi（チーに使える2枚の候補）
+}
+round.pass(); // 誰も鳴かなければ次の人の手番へ
+
+// 終わったら round.result に結果（和了・荒牌流局・途中流局）と点数の増減、次の局の情報が入る
+```
+
+### 半荘・東風戦
+
+```ts
+import { Game } from "mahjong-ts";
+
+const game = new Game({ length: "hanchan", seed: 1 });
+// game.round を進めて局が終わったら advance() で次の局へ。終局すると null を返す
+while (true) {
+  const round = game.round;
+  /* ... round を最後まで進める ... */
+  if (!game.advance()) break;
+}
+game.finalResult(); // 順位と、ウマ・オカ込みのスコア
+```
+
 ### ルールの変更
 
 第3引数で一部だけ指定すると、残りは既定値になります。
@@ -97,6 +135,10 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 - **符**: 副底・門前ロン・ツモ・面子・雀頭（連風牌は設定）・待ち、平和ツモ20符、七対子25符、喰い平和形30符
 - **点数**: 満貫〜三倍満、数え役満（設定）、役満の複合とダブル役満（設定）、切り上げ満貫（設定）、本場、供託
 - **ドラ**: 表ドラ・裏ドラ（立直時）・赤ドラ・槓ドラ（設定）
+- **フリテン**: 捨て牌フリテン、同巡内フリテン、立直後フリテン
+- **1局の進行**: 配牌、ツモ、打牌、チー・ポン・大明槓・暗槓・加槓、嶺上牌、槓ドラ、立直（持ち点・残り枚数の条件、立直後の暗槓は待ちが変わらない場合のみ）、一発、ダブル立直、喰い替え禁止、ロン（ダブロン・頭ハネ・三家和）、槍槓、海底・河底、天和・地和
+- **流局**: 荒牌流局（ノーテン罰符）、流し満貫、九種九牌、四風連打、四槓散了、四家立直
+- **精算と進行**: 本場・供託、包（大三元・大四喜）、連荘・親流れ、半荘・東風戦、トビ、西入（設定）、アガリ止め（設定）、ウマ・オカ
 
 まだ対応していないもの、既定値を決めるときに迷ったことは [docs/QUESTIONS.md](docs/QUESTIONS.md)（迷ったことリスト）にまとめています。
 
@@ -114,8 +156,14 @@ src/
   score.ts      翻・符から点数へ
   dora.ts       ドラの枚数
   calculate.ts  まとめて計算する calculateScore
+  furiten.ts    フリテンの判定
   rules.ts      ルール設定と既定値
-test/           Vitest のテスト
+  game/
+    wall.ts       牌山の生成とシャッフル（シード付き乱数）
+    round.ts      1局の進行エンジン
+    settlement.ts 精算・局の進行・終局スコア
+    game.ts       半荘・東風戦の進行
+test/           Vitest のテスト（例題、点数表、乱数手牌の整合性、ボット同士の対局）
 ```
 
 ## ライセンス
