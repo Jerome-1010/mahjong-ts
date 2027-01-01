@@ -72,16 +72,24 @@ calculateScore(hand, ctx, rules)
 - `cli.ts`: 引数を受け取り、出力する文字列と終了コードを返す（入出力を持たないのでテストしやすい）。`bin.ts` が実際に標準出力へ書く。
 - `interactive.ts`: ボット3人と打つ対話モード。入出力は `GameIO` として外から渡す。
 
+## ブラウザのページ（playground/）
+
+ビルド済みの `dist/index.js` をそのまま ES Modules として読み込みます（バンドラーは使っていません）。
+
+- `logic.js`（点数計算のページ）と `game.js`（対局のページ）は、ライブラリを引数 `api` で受け取ります。ブラウザでは `dist/index.js`、テストでは `src/index.ts` を渡せます。
+- `game.js` の `BrowserGame` は画面を持たない対局の進行役で、人の番（打牌・鳴き）か局の終わりまでボットで進めて止まります。途中の対局はシードと各局の操作の列だけで保存し、再開するときは同じシードで局を作り直して操作をやり直します。
+- `mount` / `mountGame` が画面の要素と結び付けます。テストでは jsdom（本物の DOM）と、最小限の偽の要素の両方で動かしています。
+
 ## テスト
 
-| 種類                     | ファイルの例                                                       |
-| ------------------------ | ------------------------------------------------------------------ |
-| 例題・点数表             | `score.test.ts`・`score-table.test.ts`・`yaku-edge.test.ts`        |
-| 乱数による性質の確認     | `property.test.ts`（向聴数を全探索と比べる）・`fuzz-score.test.ts` |
-| 局の場面                 | `round-scenarios.test.ts`（牌山を組んで特定の場面を作る）          |
-| ボット同士の対局         | `simulation.test.ts`・`bot.test.ts`・`sanma-round.test.ts`         |
-| 記録と再現               | `replay.test.ts`・`events.test.ts`                                 |
-| 公開している名前の一覧   | `api.test.ts`                                                      |
-| README・サンプル・ページ | `readme.test.ts`・`examples.test.ts`・`playground.test.ts`         |
+| 種類                     | ファイルの例                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| 例題・点数表             | `score.test.ts`・`score-table.test.ts`・`yaku-edge.test.ts`                                                   |
+| 乱数による性質の確認     | `property.test.ts`（向聴数を全探索と比べる）・`fuzz-score.test.ts`                                            |
+| 局の場面                 | `round-scenarios.test.ts`（牌山を組んで特定の場面を作る）                                                     |
+| ボット同士の対局         | `simulation.test.ts`・`bot.test.ts`・`sanma-round.test.ts`                                                    |
+| 記録と再現               | `replay.test.ts`・`events.test.ts`                                                                            |
+| 公開している名前の一覧   | `api.test.ts`                                                                                                 |
+| README・サンプル・ページ | `readme.test.ts`・`examples.test.ts`・`playground.test.ts`・`game-page.test.ts`・`dom-pages.test.ts`（jsdom） |
 
 牌山を組むテストは `test/wall-helper.ts` の `makeWall` を使います。配牌・ツモ順・王牌を表記で指定できます。

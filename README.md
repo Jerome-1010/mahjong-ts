@@ -85,7 +85,7 @@ node dist/bin.js game --tonpuu
 
 ### ブラウザで試す
 
-[`playground/game.html`](playground/game.html) ではボット3人と東風戦を打てます（切る牌をクリックし、ツモ・立直・カン・ロン・ポン・チーはボタンで選びます）。[`playground/index.html`](playground/index.html) は手牌を入力（牌のボタンをクリックしてもよい）して、役・符の内訳と点数、向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
+[`playground/game.html`](playground/game.html) ではボット3人と東風戦・半荘戦を打てます（切る牌をクリックし、ツモ・立直・カン・ロン・ポン・チーはボタンで選びます。キーボード操作、打牌のヒント、待ち牌とフリテンの表示、途中の対局の保存にも対応しています）。[`playground/index.html`](playground/index.html) は手牌を入力（牌のボタンをクリックしてもよい）して、役・符の内訳と点数、向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
 
 ```sh
 npm run build
