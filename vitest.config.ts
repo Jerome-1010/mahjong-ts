@@ -7,6 +7,7 @@ export default defineConfig({
     testTimeout: 30_000,
     coverage: {
       include: ["src/**/*.ts"],
+      exclude: ["src/bin.ts"],
     },
   },
 });

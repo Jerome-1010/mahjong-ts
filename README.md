@@ -16,6 +16,20 @@ npm run check   # 型チェック + Lint + テスト
 npm run build   # dist/ に出力
 ```
 
+### コマンドラインで試す
+
+```sh
+npm run build
+node dist/bin.js score "34m567p22s340678s" 2m --tsumo --riichi --dora 1m
+# 立直 1翻 / 門前清自摸和 1翻 / 断幺九 1翻 / 平和 1翻 / ドラ 1翻 / 赤ドラ 1翻
+# 点数: 6翻 跳満 3000-6000
+
+node dist/bin.js shanten "123m456p789s11225z"
+# 向聴数: 聴牌 … 打牌候補: 白切り → 聴牌、受け入れ 4枚（1z 2z）
+```
+
+オプションの一覧は `node dist/bin.js help` で表示できます。
+
 ### 点数計算
 
 ```ts
@@ -157,6 +171,8 @@ src/
   dora.ts       ドラの枚数
   calculate.ts  まとめて計算する calculateScore
   furiten.ts    フリテンの判定
+  format.ts     結果を日本語の文字列にする
+  cli.ts        コマンドライン（bin.ts から呼ぶ）
   rules.ts      ルール設定と既定値
   game/
     wall.ts       牌山の生成とシャッフル（シード付き乱数）
