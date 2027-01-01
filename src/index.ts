@@ -7,6 +7,7 @@ export * from "./format.js";
 export * from "./fu.js";
 export * from "./furiten.js";
 export * from "./game/bot.js";
+export * from "./game/calls.js";
 export * from "./game/game.js";
 export * from "./game/round.js";
 export * from "./game/settlement.js";

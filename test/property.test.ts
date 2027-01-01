@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateScore,
   chiitoitsuShanten,
+  createRandom,
   EAST,
   isAgari,
   kokushiShanten,
@@ -18,17 +19,6 @@ import {
   type Wind,
 } from "../src/index.js";
 import { referenceStandardShanten } from "./reference-shanten.js";
-
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function randomCounts(rand: () => number, n: number): number[] {
   const wall: number[] = [];
@@ -46,7 +36,7 @@ const shantenOf = (c: number[]) =>
   Math.min(standardShanten(c), chiitoitsuShanten(c), kokushiShanten(c));
 
 describe("向聴数の整合性", () => {
-  const rand = rng(12345);
+  const rand = createRandom(12345);
 
   it("色ごとに分けた計算は、全探索の結果と一致する", () => {
     for (let i = 0; i < 500; i++) {
@@ -144,7 +134,7 @@ function randomAgariCounts(rand: () => number): number[] {
 }
 
 describe("点数計算の整合性", () => {
-  const rand = rng(777);
+  const rand = createRandom(777);
 
   it("ランダムな和了形で例外が出ず、結果が妥当な範囲に収まる", () => {
     let scored = 0;
