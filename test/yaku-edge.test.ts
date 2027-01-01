@@ -125,3 +125,39 @@ describe("入力の検証（レビューの指摘）", () => {
     expect(() => calc("23m456678p234s55s", "1m", { riichiSticks: 1.5 })).toThrow();
   });
 });
+
+describe("状況役の組み合わせ", () => {
+  it("ダブル立直・一発・ツモ・平和・海底摸月で跳満", () => {
+    const r = win("23m456678p234s55s", "1m", {
+      tsumo: true,
+      doubleRiichi: true,
+      ippatsu: true,
+      lastTile: true,
+    });
+    expect(yakuIds(r)).toEqual(["doubleRiichi", "haitei", "ippatsu", "menzenTsumo", "pinfu"]);
+    expect(r.payment.label).toBe("3000-6000");
+  });
+
+  it("立直・河底撈魚", () => {
+    const r = win("23m456678p234s55s", "1m", { riichi: true, lastTile: true });
+    expect(yakuIds(r)).toEqual(["houtei", "pinfu", "riichi"]);
+  });
+
+  it("暗槓からの嶺上開花はツモの2符と槓の符がつく", () => {
+    const r = win("(2222p) 456m78s11s345p", "9s", { tsumo: true, rinshan: true });
+    expect(yakuIds(r)).toEqual(["menzenTsumo", "rinshan"]);
+    // 副底20 + ツモ2 + 暗槓(中張)16 = 38 → 40符
+    expect(r.fu).toBe(40);
+  });
+
+  it("副露した手でも槍槓だけで役になる", () => {
+    const r = win("13m456p789s55s [789p]", "2m", { chankan: true });
+    expect(yakuIds(r)).toEqual(["chankan"]);
+    expect(r.wait).toBe("kanchan");
+  });
+
+  it("嶺上開花は副露していても成立する", () => {
+    const r = win("[5555m] 123p789s34s99p", "2s", { tsumo: true, rinshan: true });
+    expect(yakuIds(r)).toEqual(["rinshan"]);
+  });
+});
