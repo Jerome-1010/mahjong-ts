@@ -118,6 +118,26 @@ export type RoundResult =
       readonly next: RoundInfo;
     };
 
+/** 局の中で起きた出来事（牌譜）。再生や表示に使う。 */
+export type RoundEvent =
+  | { readonly type: "deal"; readonly hands: readonly (readonly Tile[])[]; readonly dora: Tile }
+  | { readonly type: "draw"; readonly seat: Seat; readonly tile: Tile; readonly rinshan: boolean }
+  | {
+      readonly type: "discard";
+      readonly seat: Seat;
+      readonly tile: Tile;
+      readonly riichi: boolean;
+      readonly tsumogiri: boolean;
+    }
+  /** 立直宣言牌が通り、立直棒が出された。 */
+  | { readonly type: "riichiAccepted"; readonly seat: Seat }
+  /** チー・ポン・大明槓。 */
+  | { readonly type: "call"; readonly seat: Seat; readonly from: Seat; readonly meld: Meld }
+  | { readonly type: "ankan" | "kakan"; readonly seat: Seat; readonly meld: Meld }
+  /** 新しいドラ表示牌がめくられた。 */
+  | { readonly type: "dora"; readonly indicator: Tile }
+  | { readonly type: "end"; readonly result: RoundResult };
+
 export interface CallOptions {
   readonly seat: Seat;
   readonly ron: boolean;
@@ -195,6 +215,7 @@ export class Round {
   private pendingRiichi: Seat | null = null;
   private kanOwners: Seat[] = [];
   private resultValue: RoundResult | null = null;
+  private readonly log: RoundEvent[] = [];
 
   constructor(options: RoundOptions = {}) {
     this.rules = resolveRules(options.rules);
@@ -231,6 +252,16 @@ export class Round {
       this.drawIndex += 13;
     }
     this.turn = this.dealer;
+    this.log.push({
+      type: "deal",
+      hands: SEATS.map((s) => [...this.player(s).concealed]),
+      dora: this.doraIndicators[0] as Tile,
+    });
+  }
+
+  /** これまでに起きた出来事（牌譜）。 */
+  get events(): readonly RoundEvent[] {
+    return this.log;
   }
 
   // ---------------------------------------------------------------- 状態の参照
@@ -351,11 +382,14 @@ export class Round {
     p.passed = [];
     // 自分の打牌で一発は消える（立直宣言牌を除く）
     if (p.ippatsu && !options.riichi) p.ippatsu = false;
-    p.discards.push({
+    const tsumogiri = sameTile(chosen, this.lastDrawn);
+    p.discards.push({ tile: chosen, called: false, riichi: options.riichi === true, tsumogiri });
+    this.log.push({
+      type: "discard",
+      seat: this.turn,
       tile: chosen,
-      called: false,
       riichi: options.riichi === true,
-      tsumogiri: sameTile(chosen, this.lastDrawn),
+      tsumogiri,
     });
     if (options.riichi) {
       this.pendingRiichi = this.turn;
@@ -367,7 +401,7 @@ export class Round {
     this.rinshan = false;
     this.lastDiscard = { seat: this.turn, tile: chosen };
     if (this.pendingDoraReveal > 0) {
-      this.revealedDora += this.pendingDoraReveal;
+      for (let i = 0; i < this.pendingDoraReveal; i++) this.revealDora();
       this.pendingDoraReveal = 0;
     }
     this.phaseValue = "afterDiscard";
@@ -398,7 +432,9 @@ export class Round {
     const p = this.player(seat);
     const tiles = p.concealed.filter((t) => t.kind === k);
     p.concealed = p.concealed.filter((t) => t.kind !== k);
-    p.melds.push(makeMeld("ankan", tiles));
+    const meld = makeMeld("ankan", tiles);
+    p.melds.push(meld);
+    this.log.push({ type: "ankan", seat, meld });
     const shown = tiles[0] as Tile;
     if (this.rules.kokushiAnkanChankan) {
       this.kakanTile = { seat, tile: shown };
@@ -416,7 +452,7 @@ export class Round {
     this.breakFirstTurnAndIppatsu();
     this.kanOwners.push(this.turn);
     // 暗槓は即座に槓ドラをめくる
-    if (this.rules.kanDora) this.revealedDora++;
+    if (this.rules.kanDora) this.revealDora();
     this.drawRinshan();
   }
 
@@ -492,7 +528,9 @@ export class Round {
     const added = p.concealed[tileIndex] as Tile;
     p.concealed.splice(tileIndex, 1);
     const pon = p.melds[meldIndex] as Meld;
-    p.melds[meldIndex] = makeMeld("kakan", [...pon.tiles, added]);
+    const meld = makeMeld("kakan", [...pon.tiles, added]);
+    p.melds[meldIndex] = meld;
+    this.log.push({ type: "kakan", seat, meld });
     // 一発・第一巡の扱いは槍槓されずに槓が成立してから変える（槍槓に一発がつくため）
     this.kakanTile = { seat, tile: added };
     this.chankanSource = "kakan";
@@ -583,7 +621,7 @@ export class Round {
     const { from, tile: t } = this.takeDiscardFor(seat, "pon");
     const p = this.player(seat);
     const used = takeTiles(p, t.kind, 2);
-    p.melds.push(makeMeld("pon", [...used, t]));
+    this.pushCall(seat, from, makeMeld("pon", [...used, t]));
     this.afterMeldCall(seat, from, t);
     p.forbidden = this.rules.kuikaeForbidden ? [t.kind] : [];
     this.phaseValue = "discard";
@@ -608,7 +646,7 @@ export class Round {
     }
     if (!pair) throw new MahjongError("その組み合わせではチーできません");
     for (const x of pair) p.concealed.splice(findTile(p.concealed, x), 1);
-    p.melds.push(makeMeld("chi", [pair[0], pair[1], t]));
+    this.pushCall(seat, from, makeMeld("chi", [pair[0], pair[1], t]));
     this.afterMeldCall(seat, from, t);
     p.forbidden = this.rules.kuikaeForbidden ? kuikaeKinds(t.kind, pair) : [];
     this.phaseValue = "discard";
@@ -621,7 +659,7 @@ export class Round {
     const { from, tile: t } = this.takeDiscardFor(seat, "minkan");
     const p = this.player(seat);
     const used = takeTiles(p, t.kind, 3);
-    p.melds.push(makeMeld("minkan", [...used, t]));
+    this.pushCall(seat, from, makeMeld("minkan", [...used, t]));
     this.afterMeldCall(seat, from, t);
     this.kanOwners.push(seat);
     this.turn = seat;
@@ -680,7 +718,19 @@ export class Round {
     }
   }
 
+  private pushCall(seat: Seat, from: Seat, meld: Meld): void {
+    this.player(seat).melds.push(meld);
+    this.log.push({ type: "call", seat, from, meld });
+  }
+
+  private revealDora(): void {
+    this.revealedDora++;
+    const indicator = this.doraIndicators[this.revealedDora - 1];
+    if (indicator) this.log.push({ type: "dora", indicator });
+  }
+
   private receiveDraw(t: Tile, rinshan: boolean): void {
+    this.log.push({ type: "draw", seat: this.turn, tile: t, rinshan });
     const p = this.player(this.turn);
     p.concealed = sortTiles([...p.concealed, t]);
     p.draws++;
@@ -707,6 +757,7 @@ export class Round {
     this.scores[seat] = (this.scores[seat] as number) - 1000;
     this.riichiSticks++;
     this.pendingRiichi = null;
+    this.log.push({ type: "riichiAccepted", seat });
   }
 
   private takeDiscardFor(seat: Seat, action: "pon" | "chi" | "minkan"): { from: Seat; tile: Tile } {
@@ -867,6 +918,7 @@ export class Round {
 
   private finish(result: RoundResult): RoundResult {
     this.resultValue = result;
+    this.log.push({ type: "end", result });
     this.phaseValue = "ended";
     return result;
   }

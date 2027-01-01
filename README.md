@@ -114,6 +114,7 @@ for (const call of round.availableCalls()) {
 round.pass(); // 誰も鳴かなければ次の人の手番へ
 
 // 終わったら round.result に結果（和了・荒牌流局・途中流局）と点数の増減、次の局の情報が入る
+// round.events には配牌・ツモ・打牌・鳴き・ドラ・結果が順に記録される（牌譜）
 ```
 
 ### 半荘・東風戦
