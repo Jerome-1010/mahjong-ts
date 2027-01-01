@@ -14,7 +14,11 @@ npm install
 npm test        # テスト
 npm run check   # 型チェック + Lint + テスト
 npm run build   # dist/ に出力
+npm run coverage # テストとカバレッジ（CI では網羅率が基準を下回ると失敗）
+npm run bench   # 向聴数・点数計算などの速さを測る
 ```
+
+目安（手元の計測）: 向聴数は1回あたり約1マイクロ秒、14枚の手の全打牌候補は約0.2ミリ秒、点数計算は約15マイクロ秒。
 
 ### コマンドラインで試す
 
@@ -118,6 +122,10 @@ round.pass(); // 誰も鳴かなければ次の人の手番へ
 
 // 終わったら round.result に結果（和了・荒牌流局・途中流局）と点数の増減、次の局の情報が入る
 // round.events には配牌・ツモ・打牌・鳴き・ドラ・結果が順に記録される（牌譜）
+
+// 開始時の状態と操作の列を JSON に保存し、あとで同じ局を再現できる
+const saved = JSON.stringify(round.toRecord());
+const again = Round.replay(JSON.parse(saved));
 ```
 
 ### 半荘・東風戦

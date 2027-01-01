@@ -8,6 +8,12 @@ export default defineConfig({
     coverage: {
       include: ["src/**/*.ts"],
       exclude: ["src/bin.ts"],
+      reporter: ["text-summary", "text"],
+      // これを下回ったら CI を失敗させる
+      thresholds: { statements: 90, branches: 80, functions: 90, lines: 90 },
+    },
+    benchmark: {
+      include: ["bench/**/*.bench.ts"],
     },
   },
 });
