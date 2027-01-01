@@ -54,6 +54,16 @@ node dist/bin.js game --tonpuu
 
 オプションの一覧は `node dist/bin.js help` で表示できます。
 
+### ブラウザで試す
+
+[`playground/index.html`](playground/index.html) は手牌を入力して点数と向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
+
+```sh
+npm run build
+python3 -m http.server 8000
+# ブラウザで http://localhost:8000/playground/ を開く
+```
+
 ### 点数計算
 
 ```ts
