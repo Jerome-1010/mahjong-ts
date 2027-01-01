@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { EAST, type GameOverInput, isGameOver, NORTH, SOUTH, WEST } from "../src/index.js";
+import {
+  EAST,
+  type GameOverInput,
+  isGameOver,
+  NORTH,
+  type RoundInfo,
+  type Seat,
+  SOUTH,
+  WEST,
+  type Wind,
+} from "../src/index.js";
+
+const at = (roundWind: Wind, dealer: Seat, honba = 0): RoundInfo => ({
+  roundWind,
+  dealer,
+  honba,
+  riichiSticks: 0,
+});
 
 const base: GameOverInput = {
   scores: [25000, 25000, 25000, 25000],
-  info: { roundWind: SOUTH, dealer: 3, honba: 0, riichiSticks: 0 },
-  next: { roundWind: WEST, dealer: 0, honba: 0, riichiSticks: 0 },
+  info: at(SOUTH, 3),
+  next: at(WEST, 0),
   abortive: false,
   length: "hanchan",
   returnPoints: 30000,
@@ -22,19 +39,19 @@ describe("終局の判定", () => {
     expect(
       isGameOver({
         ...base,
-        info: { ...base.info, dealer: 2 },
-        next: { ...base.next, roundWind: SOUTH, dealer: 3 },
+        info: at(SOUTH, 2),
+        next: at(SOUTH, 3),
       }),
     ).toBe(false);
   });
 
   it("オーラスの親の連荘は続く（アガリ止めなし）", () => {
-    const repeat = { ...base, next: { ...base.info, honba: 1 } };
+    const repeat = { ...base, next: at(SOUTH, 3, 1) };
     expect(isGameOver({ ...repeat, scores: [20000, 20000, 20000, 40000] })).toBe(false);
   });
 
   it("アガリ止めありなら親が単独トップで終局", () => {
-    const repeat = { ...base, next: { ...base.info, honba: 1 }, agariYame: true };
+    const repeat = { ...base, next: at(SOUTH, 3, 1), agariYame: true };
     expect(isGameOver({ ...repeat, scores: [20000, 20000, 20000, 40000] })).toBe(true);
     expect(isGameOver({ ...repeat, scores: [40000, 20000, 20000, 20000] })).toBe(false);
     expect(isGameOver({ ...repeat, scores: [20000, 20000, 20000, 40000], abortive: true })).toBe(
@@ -47,8 +64,8 @@ describe("終局の判定", () => {
       isGameOver({
         ...base,
         scores: [-100, 40000, 30000, 30100],
-        info: { ...base.info, roundWind: EAST, dealer: 0 },
-        next: { ...base.next, roundWind: EAST, dealer: 1 },
+        info: at(EAST, 0),
+        next: at(EAST, 1),
       }),
     ).toBe(true);
   });
@@ -57,8 +74,8 @@ describe("終局の判定", () => {
     const tonpuu = {
       ...base,
       length: "tonpuu" as const,
-      info: { ...base.info, roundWind: EAST },
-      next: { ...base.next, roundWind: SOUTH },
+      info: at(EAST, 3),
+      next: at(SOUTH, 0),
     };
     expect(isGameOver(tonpuu)).toBe(true);
   });
@@ -77,8 +94,8 @@ describe("終局の判定", () => {
     it("西場で誰かが返し点に達したら終局", () => {
       const west = {
         ...ext,
-        info: { ...base.info, roundWind: WEST, dealer: 1 },
-        next: { ...base.next, roundWind: WEST, dealer: 2 },
+        info: at(WEST, 1),
+        next: at(WEST, 2),
       };
       expect(isGameOver(west)).toBe(false);
       expect(isGameOver({ ...west, scores: [31000, 25000, 24000, 20000] })).toBe(true);
@@ -88,8 +105,8 @@ describe("終局の判定", () => {
       expect(
         isGameOver({
           ...ext,
-          info: { ...base.info, roundWind: WEST },
-          next: { ...base.next, roundWind: NORTH },
+          info: at(WEST, 3),
+          next: at(NORTH, 0),
         }),
       ).toBe(true);
     });
