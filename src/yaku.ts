@@ -134,9 +134,65 @@ export const YAKU_NAMES: Record<YakuId, string> = {
   daichikurin: "大竹林",
 };
 
+/** 役の英語名（ローマ字表記）。 */
+export const YAKU_NAMES_EN: Record<YakuId, string> = {
+  riichi: "Riichi",
+  ippatsu: "Ippatsu",
+  menzenTsumo: "Menzen Tsumo",
+  pinfu: "Pinfu",
+  tanyao: "Tanyao",
+  iipeikou: "Iipeikou",
+  haku: "Yakuhai (Haku)",
+  hatsu: "Yakuhai (Hatsu)",
+  chun: "Yakuhai (Chun)",
+  seatWind: "Seat Wind",
+  roundWind: "Round Wind",
+  rinshan: "Rinshan Kaihou",
+  chankan: "Chankan",
+  haitei: "Haitei Raoyue",
+  houtei: "Houtei Raoyui",
+  doubleRiichi: "Double Riichi",
+  sanshokuDoujun: "Sanshoku Doujun",
+  ittsu: "Ittsu",
+  chanta: "Chanta",
+  chiitoitsu: "Chiitoitsu",
+  toitoi: "Toitoi",
+  sanankou: "Sanankou",
+  sanshokuDoukou: "Sanshoku Doukou",
+  sankantsu: "Sankantsu",
+  shousangen: "Shousangen",
+  honroutou: "Honroutou",
+  ryanpeikou: "Ryanpeikou",
+  junchan: "Junchan",
+  honitsu: "Honitsu",
+  chinitsu: "Chinitsu",
+  renhouMangan: "Renhou",
+  tenhou: "Tenhou",
+  chiihou: "Chiihou",
+  renhou: "Renhou",
+  kokushi: "Kokushi Musou",
+  kokushi13: "Kokushi Musou 13-sided Wait",
+  suuankou: "Suuankou",
+  suuankouTanki: "Suuankou Tanki",
+  daisangen: "Daisangen",
+  tsuuiisou: "Tsuuiisou",
+  ryuuiisou: "Ryuuiisou",
+  chinroutou: "Chinroutou",
+  shousuushii: "Shousuushii",
+  daisuushii: "Daisuushii",
+  suukantsu: "Suukantsu",
+  chuuren: "Chuuren Poutou",
+  junseiChuuren: "Junsei Chuuren Poutou",
+  daisharin: "Daisharin",
+  daisuurin: "Daisuurin",
+  daichikurin: "Daichikurin",
+};
+
 export interface Yaku {
   readonly id: YakuId;
   readonly name: string;
+  /** 英語名（ローマ字表記）。 */
+  readonly nameEn: string;
   /** 翻数。役満の場合は 0。 */
   readonly han: number;
   /** 役満の倍数（役満でなければ 0、役満は 1、ダブル役満は 2）。 */
@@ -144,11 +200,11 @@ export interface Yaku {
 }
 
 function yaku(id: YakuId, han: number): Yaku {
-  return { id, name: YAKU_NAMES[id], han, yakuman: 0 };
+  return { id, name: YAKU_NAMES[id], nameEn: YAKU_NAMES_EN[id], han, yakuman: 0 };
 }
 
 function yakuman(id: YakuId, multiplier = 1): Yaku {
-  return { id, name: YAKU_NAMES[id], han: 0, yakuman: multiplier };
+  return { id, name: YAKU_NAMES[id], nameEn: YAKU_NAMES_EN[id], han: 0, yakuman: multiplier };
 }
 
 /** 役判定に使う、手牌と状況から求めた情報。 */

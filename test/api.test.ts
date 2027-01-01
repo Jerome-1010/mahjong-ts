@@ -5,7 +5,7 @@ import * as api from "../src/index.js";
 // 名前を追加・削除したときは、この一覧と CHANGELOG.md を更新する。
 const EXPECTED = `
 CHUN DEFAULT_RULES DRAGONS EAST Game HAKU HATSU LIMIT_NAMES MAN_1 MahjongError NORTH PIN_1 Round
-SEATS SOUTH SOU_1 TILE_KIND_COUNT WEST WINDS YAKU_NAMES YAOCHU_KINDS addTile allTiles analyzeDiscards
+SEATS SOUTH SOU_1 TILE_KIND_COUNT WEST WINDS YAKU_NAMES YAKU_NAMES_EN YAOCHU_KINDS addTile allTiles analyzeDiscards
 basePoints botStep calculateFu calculatePayment calculateScore calculateShanten checkFuriten chiOptions
 chiitoitsuShanten completeHand concealedCounts countDora countRedFives countsToKinds createRandom
 createTileSet dangerMap decomposeConcealed detectYaku doraFromIndicator effectiveTileCount finalScores

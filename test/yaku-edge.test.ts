@@ -283,3 +283,15 @@ describe("ミューテーションテストで見つかった抜けを埋める"
     expect(r.yakuman).toBe(0);
   });
 });
+
+describe("役の英語名", () => {
+  it("すべての役に英語名があり、結果の役にも入る", async () => {
+    const { YAKU_NAMES, YAKU_NAMES_EN } = await import("../src/index.js");
+    expect(Object.keys(YAKU_NAMES_EN).sort()).toEqual(Object.keys(YAKU_NAMES).sort());
+    for (const name of Object.values(YAKU_NAMES_EN)) expect(name).toMatch(/^[A-Za-z0-9 ()-]+$/);
+    const r = win("2233445566778p", "8p", { riichi: true });
+    expect(r.yaku.find((y) => y.id === "ryanpeikou")?.nameEn).toBe("Ryanpeikou");
+    const renhou = win("23m456678p234s55s", "1m", { firstTurn: true }, { renhou: "manganFixed" });
+    expect(renhou.yaku[0]?.nameEn).toBe("Renhou");
+  });
+});

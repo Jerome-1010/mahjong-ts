@@ -110,6 +110,7 @@ const result = calculateScore(parseHand("34m567p22s340678s"), {
 if (result.ok) {
   result.yaku.map((y) => `${y.name} ${y.han}翻`);
   // => ["立直 1翻", "門前清自摸和 1翻", "断幺九 1翻", "平和 1翻"]
+  result.yaku.map((y) => y.nameEn); // => ["Riichi", "Menzen Tsumo", "Tanyao", "Pinfu"]
   result.dora; // => { dora: 1, uraDora: 0, redFives: 1 }
   result.summary; // => "6翻 跳満 3000-6000"
   result.payment; // => { tsumoFromDealer: 6000, tsumoFromNonDealer: 3000, handPoints: 12000, ... }

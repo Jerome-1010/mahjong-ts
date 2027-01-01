@@ -26,7 +26,14 @@ import {
   type Payment,
 } from "./score.js";
 import { EAST, NORTH, suitOf, TILE_KIND_COUNT, type Tile, tileToString, toCounts } from "./tile.js";
-import { detectYaku, totalHan, totalYakuman, YAKU_NAMES, type Yaku } from "./yaku.js";
+import {
+  detectYaku,
+  totalHan,
+  totalYakuman,
+  YAKU_NAMES,
+  YAKU_NAMES_EN,
+  type Yaku,
+} from "./yaku.js";
 
 export interface DoraCount {
   readonly dora: number;
@@ -248,7 +255,15 @@ export function calculateScore(hand: Hand, ctx: WinContext, rules?: RuleOverride
       if (renhouPayment) {
         consider({
           ...shared,
-          yaku: [{ id: "renhouMangan", name: YAKU_NAMES.renhouMangan, han: 5, yakuman: 0 }],
+          yaku: [
+            {
+              id: "renhouMangan",
+              name: YAKU_NAMES.renhouMangan,
+              nameEn: YAKU_NAMES_EN.renhouMangan,
+              han: 5,
+              yakuman: 0,
+            },
+          ],
           dora: noDora,
           han: 5,
           yakuman: 0,

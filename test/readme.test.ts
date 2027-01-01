@@ -45,6 +45,7 @@ describe("README の例", () => {
       "断幺九 1翻",
       "平和 1翻",
     ]);
+    expect(result.yaku.map((y) => y.nameEn)).toEqual(["Riichi", "Menzen Tsumo", "Tanyao", "Pinfu"]);
     expect(result.dora).toEqual({ dora: 1, uraDora: 0, redFives: 1 });
     expect(result.summary).toBe("6翻 跳満 3000-6000");
     expect(result.payment).toMatchObject({
