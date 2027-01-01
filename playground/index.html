@@ -56,40 +56,9 @@
 
     <script type="module">
       import * as api from "../dist/index.js";
-      import { scoreFromForm, shantenFromForm } from "./logic.js";
+      import { mount } from "./logic.js";
 
-      const form = document.getElementById("form");
-      const result = document.getElementById("result");
-      const shanten = document.getElementById("shanten");
-
-      function update() {
-        const f = new FormData(form);
-        const input = {
-          hand: String(f.get("hand")),
-          win: String(f.get("win")),
-          tsumo: f.has("tsumo"),
-          riichi: f.has("riichi"),
-          ippatsu: f.has("ippatsu"),
-          seat: String(f.get("seat")),
-          round: String(f.get("round")),
-          dora: String(f.get("dora")),
-          ura: String(f.get("ura")),
-          honba: Number(f.get("honba")) || 0,
-          sanma: f.has("sanma"),
-          kita: Number(f.get("kita")) || 0,
-        };
-        const r = scoreFromForm(api, input);
-        result.textContent = r.text;
-        result.className = r.ok ? "" : "error";
-        shanten.textContent = shantenFromForm(api, input.hand);
-      }
-
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        update();
-      });
-      form.addEventListener("input", update);
-      update();
+      mount(document, api);
     </script>
   </body>
 </html>
