@@ -6,13 +6,13 @@
  * - 門前で聴牌したら立直する
  * - 鳴きは役牌のポンだけ
  * - 打牌は向聴数が最も小さく、受け入れ枚数が最も多い牌を選ぶ
- * - 守備（危険牌の判断）はしない
+ * - 他家が立直していて自分が聴牌していなければ、現物・筋・字牌など安全な牌から切る（簡単なベタオリ）
  */
 
 import { analyzeDiscards } from "../shanten.js";
-import { isDragon } from "../tile.js";
+import { isDragon, isHonor, numberOf, TILE_KIND_COUNT, type TileKind, toCounts } from "../tile.js";
 import type { Round } from "./round.js";
-import { seatWindOf } from "./settlement.js";
+import { SEATS, type Seat, seatWindOf } from "./settlement.js";
 
 /** ボットの方針で1手進める。局が終わっていれば何もしない。 */
 export function botStep(round: Round): void {
@@ -57,7 +57,18 @@ function botDiscardPhase(round: Round): void {
   const hand = round.handOf(seat);
   const legal = round.legalDiscards();
   const options = analyzeDiscards(hand).filter((o) => legal.some((t) => t.kind === o.discard));
-  const best = options[0];
+  let best = options[0];
+  // 他家の立直に対して、聴牌していなければ安全な牌を切る
+  const threats = SEATS.filter((s) => s !== seat && round.playerView(s).riichi);
+  if (threats.length > 0 && best && best.shanten >= 1) {
+    const danger = dangerMap(round, seat, threats);
+    const order = new Map(options.map((o, i) => [o.discard, i]));
+    best = [...options].sort(
+      (a, b) =>
+        (danger[a.discard] ?? 0) - (danger[b.discard] ?? 0) ||
+        (order.get(a.discard) ?? 0) - (order.get(b.discard) ?? 0),
+    )[0];
+  }
   const tile =
     legal.find((t) => t.kind === best?.discard && !t.red) ??
     legal.find((t) => t.kind === best?.discard) ??
@@ -88,4 +99,50 @@ function botCallPhase(round: Round): void {
     }
   }
   round.pass();
+}
+
+/**
+ * 立直している他家に対する各牌の危険度（0 が最も安全）。
+ * 現物（その人の捨て牌と、立直後に誰かが切って通った牌）を 0 とし、
+ * 見えている枚数の多い字牌、筋の数牌、それ以外の順に危険とみなす。複数人いれば最大値を使う。
+ */
+export function dangerMap(round: Round, self: Seat, threats: readonly Seat[]): number[] {
+  const visible = toCounts([
+    ...round.handOf(self).concealed,
+    ...SEATS.flatMap((s) => {
+      const v = round.playerView(s);
+      return [...v.discards.map((d) => d.tile), ...v.melds.flatMap((m) => m.tiles)];
+    }),
+    ...round.doraIndicators,
+  ]);
+  const result = new Array<number>(TILE_KIND_COUNT).fill(0);
+  for (const threat of threats) {
+    const safe = safeKinds(round, threat);
+    for (let k = 0; k < TILE_KIND_COUNT; k++) {
+      result[k] = Math.max(result[k] ?? 0, tileDanger(k, safe, visible[k] ?? 0));
+    }
+  }
+  return result;
+}
+
+/** 立直者に対する現物の種類（本人の捨て牌と、立直宣言後に他の人が切った牌）。 */
+function safeKinds(round: Round, threat: Seat): Set<TileKind> {
+  const safe = new Set<TileKind>(round.playerView(threat).discards.map((d) => d.tile.kind));
+  let afterRiichi = false;
+  for (const e of round.events) {
+    if (e.type !== "discard") continue;
+    if (e.seat === threat && e.riichi) afterRiichi = true;
+    else if (afterRiichi) safe.add(e.tile.kind);
+  }
+  return safe;
+}
+
+function tileDanger(kind: TileKind, safe: Set<TileKind>, visible: number): number {
+  if (safe.has(kind)) return 0;
+  if (isHonor(kind)) return visible >= 3 ? 1 : visible === 2 ? 2 : 4;
+  const n = numberOf(kind);
+  const below = n >= 4 ? safe.has(kind - 3) : true;
+  const above = n <= 6 ? safe.has(kind + 3) : true;
+  const edge = n === 1 || n === 9 ? 0 : n === 2 || n === 8 ? 1 : 2;
+  return (below && above ? 3 : 6) + edge;
 }
