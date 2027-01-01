@@ -18,6 +18,7 @@ const expected: Record<string, string[]> = {
   "03-bot-round.mjs": ["東1局 0本場", "牌譜の件数:"],
   "04-hanchan.mjs": ["局で終局", "1位 P"],
   "05-replay.mjs": ["点数の増減が同じ: true"],
+  "07-sanma.mjs": ["北抜き:", "3位 P"],
   "06-rules.mjs": ["既定:         30符4翻 7700", "切り上げ満貫: 4翻 満貫 8000", "三麻折半:"],
 };
 
