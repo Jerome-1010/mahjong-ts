@@ -422,17 +422,52 @@ export class Round {
     return before.length > 0 && before.join(",") === after.join(",");
   }
 
+  /** 加槓できるか。 */
+  canKakan(kind: TileKind): boolean {
+    if (this.phaseValue !== "discard") return false;
+    if (this.kanCount >= MAX_KANS || this.remainingTiles <= 0) return false;
+    const p = this.player(this.turn);
+    if (p.riichi) return false;
+    return (
+      p.melds.some((m) => m.type === "pon" && meldKind(m) === kind) &&
+      p.concealed.some((t) => t.kind === kind)
+    );
+  }
+
+  /** 手番の人が今切れる牌（立直中はツモ牌だけ、喰い替えになる牌は除く）。 */
+  legalDiscards(): Tile[] {
+    if (this.phaseValue !== "discard") return [];
+    const p = this.player(this.turn);
+    if (p.riichi) return this.lastDrawn ? [this.lastDrawn] : [];
+    const unique = uniqueTiles(p.concealed);
+    if (!this.hasNonForbiddenDiscard(p)) return unique;
+    return unique.filter((t) => !p.forbidden.includes(t.kind));
+  }
+
+  /** 立直を宣言して切れる牌（立直できなければ空配列）。 */
+  riichiDiscards(): Tile[] {
+    if (this.phaseValue !== "discard") return [];
+    const seat = this.turn;
+    const p = this.player(seat);
+    return uniqueTiles(p.concealed).filter((t) => {
+      try {
+        this.assertCanRiichi(seat, findTile(p.concealed, t));
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  }
+
   /** 加槓する。他家は槍槓できる（`afterKakan` フェーズになる）。 */
   kakan(kind: TileKind | string): void {
     this.expectPhase("discard");
     const k = typeof kind === "string" ? parseTile(kind).kind : kind;
     const seat = this.turn;
     const p = this.player(seat);
+    if (!this.canKakan(k)) throw new MahjongError("加槓できません");
     const meldIndex = p.melds.findIndex((m) => m.type === "pon" && meldKind(m) === k);
     const tileIndex = p.concealed.findIndex((t) => t.kind === k);
-    if (meldIndex < 0 || tileIndex < 0 || p.riichi) throw new MahjongError("加槓できません");
-    if (this.kanCount >= MAX_KANS || this.remainingTiles <= 0)
-      throw new MahjongError("加槓できません");
     const added = p.concealed[tileIndex] as Tile;
     p.concealed.splice(tileIndex, 1);
     const pon = p.melds[meldIndex] as Meld;
@@ -854,6 +889,13 @@ export class Round {
 function stripRepeat(info: RoundInfo & { dealerRepeats: boolean }): RoundInfo {
   const { dealerRepeats: _, ...rest } = info;
   return rest;
+}
+
+/** 同じ牌（種類と赤の有無）を1枚ずつにまとめる。 */
+function uniqueTiles(tiles: readonly Tile[]): Tile[] {
+  const result: Tile[] = [];
+  for (const t of tiles) if (!result.some((x) => sameTile(x, t))) result.push(t);
+  return result;
 }
 
 function sameTile(a: Tile, b: Tile | null): boolean {

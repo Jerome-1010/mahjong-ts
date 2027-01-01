@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { EAST, SOUTH } from "../src/index.js";
+import { calc, win, yakuIds } from "./helpers.js";
+
+describe("役の細かい条件", () => {
+  it("自風の雀頭では平和にならない", () => {
+    const r = win("23m456678p234s22z", "1m", { riichi: true }); // 南家で南の雀頭
+    expect(yakuIds(r)).toEqual(["riichi"]);
+    expect(r.fu).toBe(40);
+  });
+
+  it("客風の雀頭なら平和になる", () => {
+    const r = win("23m456678p234s33z", "1m", { riichi: true }); // 西は客風
+    expect(yakuIds(r)).toEqual(["pinfu", "riichi"]);
+  });
+
+  it("ダブ東の刻子は2翻", () => {
+    const r = win("[111z] 23m456p789s55m", "1m", { seatWind: EAST, roundWind: EAST });
+    expect(yakuIds(r)).toEqual(["roundWind", "seatWind"]);
+    expect(r.han).toBe(2);
+  });
+
+  it("副露した一盃口は役にならない", () => {
+    const r = calc("[789s] 112233m45p99s", "3p");
+    expect(r.ok).toBe(false);
+  });
+
+  it("副露した三色同順は1翻、混全帯幺九も1翻", () => {
+    const r = win("[123m] 123p12399s11z", "1z");
+    expect(yakuIds(r)).toEqual(["chanta", "roundWind", "sanshokuDoujun"]);
+    expect(r.han).toBe(3);
+  });
+
+  it("七対子の混老頭と字一色", () => {
+    expect(yakuIds(win("1199m1199p11s1122z", "2z"))).toEqual(["chiitoitsu", "honroutou"]);
+    expect(yakuIds(win("11223344556677z", "7z"))).toEqual(["tsuuiisou"]);
+  });
+
+  it("暗槓を含む四暗刻", () => {
+    const r = win("(1111m) 333p555s7772z", "2z", { tsumo: true });
+    expect(yakuIds(r)).toEqual(["suuankouTanki"]);
+  });
+
+  it("副露した大三元", () => {
+    const r = win("[555z] [666z] 777z23m44p", "1m");
+    expect(yakuIds(r)).toEqual(["daisangen"]);
+    expect(r.payment.ron).toBe(32000);
+  });
+
+  it("親の純正九蓮宝燈ツモ", () => {
+    const r = win("1112345678999p", "9p", { tsumo: true, seatWind: EAST });
+    expect(yakuIds(r)).toEqual(["junseiChuuren"]);
+    expect(r.payment.label).toBe("32000オール");
+  });
+
+  it("三暗刻はロンした刻子を数えない", () => {
+    // 5s をロンすると 555s は明刻になり、三暗刻にならない（役なし）
+    expect(calc("111m333p55s789s22z", "5s").ok).toBe(false);
+    expect(yakuIds(win("111m333p55s789s22z", "5s", { riichi: true }))).toEqual(["riichi"]);
+  });
+
+  it("三暗刻（ツモなら3つ目の刻子も暗刻）", () => {
+    const r = win("111m333p55s789s22z", "5s", { tsumo: true });
+    expect(yakuIds(r)).toEqual(["menzenTsumo", "sanankou"]);
+  });
+
+  it("小四喜と混一色の複合は役満だけを数える", () => {
+    const r = win("[111z] 222z333z44z12m", "3m");
+    expect(yakuIds(r)).toEqual(["shousuushii"]);
+  });
+
+  it("一気通貫は同じ色の123・456・789", () => {
+    expect(yakuIds(calcOk("123m456p789s11z23s", "1s"))).not.toContain("ittsu");
+  });
+
+  it("南場の南家は南の刻子でダブ南", () => {
+    const r = win("[222z] 23m456p789s55m", "1m", { seatWind: SOUTH, roundWind: SOUTH });
+    expect(r.han).toBe(2);
+  });
+
+  it("符: 幺九牌の暗槓は32符", () => {
+    const r = win("(9999m) 123p456s78p55s", "9p", { riichi: true });
+    expect(r.fuItems.find((i) => i.label.startsWith("暗槓"))?.fu).toBe(32);
+    // 20 + 10(門前ロン) + 32 = 62 → 70符
+    expect(r.fu).toBe(70);
+  });
+
+  it("符: ツモの2符は平和でなければ加わる", () => {
+    const r = win("[555z] 456p789s23s11m", "1s", { tsumo: true });
+    // 副底20 + 明刻(幺九)4 + ツモ2 = 26 → 30
+    expect(r.fuItems.map((i) => i.fu)).toEqual([20, 2, 4]);
+    expect(r.fu).toBe(30);
+  });
+});
+
+function calcOk(hand: string, w: string) {
+  const r = calc(hand, w, { riichi: true });
+  if (!r.ok) throw new Error(r.message);
+  return r;
+}

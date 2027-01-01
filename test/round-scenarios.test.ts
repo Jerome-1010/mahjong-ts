@@ -319,3 +319,36 @@ describe("流局", () => {
     expect(r.wins[0]?.score.yaku.map((y) => y.id)).toContain("haitei");
   });
 });
+
+describe("合法手の一覧", () => {
+  it("立直できる打牌と、立直後に切れる牌", () => {
+    const round = new Round({ wall: makeWall({ hands: [A, T, B, C], draws: "9m9p9s9m8p" }) });
+    drawAndDiscard(round);
+    round.pass();
+    round.draw(); // 南家が 9p をツモ
+    // 9p を切っても 6p を切っても（456p 789p になる）聴牌
+    expect(round.riichiDiscards().map((t) => t.kind)).toEqual([
+      parseTile("6p").kind,
+      parseTile("9p").kind,
+    ]);
+    round.discard("9p", { riichi: true });
+    round.pass();
+    for (let i = 0; i < 3; i++) {
+      drawAndDiscard(round);
+      round.pass();
+    }
+    round.draw();
+    expect(round.legalDiscards()).toHaveLength(1);
+  });
+
+  it("チーの後は喰い替えになる牌を除く", () => {
+    const round = new Round({
+      wall: makeWall({ hands: [A, "456m147p258s1234z", B, C], draws: "3m" }),
+    });
+    drawAndDiscard(round);
+    round.chi(1, ["4m", "5m"]);
+    const kinds = round.legalDiscards().map((t) => t.kind);
+    expect(kinds).not.toContain(parseTile("6m").kind);
+    expect(kinds).toContain(parseTile("1p").kind);
+  });
+});
