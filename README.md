@@ -244,7 +244,7 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 - **流局**: 荒牌流局（ノーテン罰符）、流し満貫、九種九牌、四風連打、四槓散了、四家立直
 - **精算と進行**: 本場・供託、包（大三元・大四喜）、連荘・親流れ、半荘・東風戦、トビ、西入（設定）、アガリ止め（設定）、ウマ・オカ
 
-まだ対応していないもの、既定値を決めるときに迷ったことは [docs/QUESTIONS.md](docs/QUESTIONS.md)（迷ったことリスト）にまとめています。
+構成と処理の流れは [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) に、まだ対応していないもの、既定値を決めるときに迷ったことは [docs/QUESTIONS.md](docs/QUESTIONS.md)（迷ったことリスト）にまとめています。
 
 ## ディレクトリ構成
 
