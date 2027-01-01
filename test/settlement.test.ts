@@ -103,6 +103,31 @@ describe("和了の精算", () => {
     expect(d).toEqual([0, 32300, -16300, -16000]);
   });
 
+  it("包は対象の役満の分だけ。大三元＋字一色のツモなら大三元の分を包の人が払う", () => {
+    const d = settleWin({
+      wins: [{ winner: 1, base: 16000, pao: 3, paoBase: 8000 }],
+      dealer: 0,
+      honba: 1,
+      riichiSticks: 0,
+      rules,
+    });
+    // 包の分 32000+本場300 は席3、残り 32000 は 親16000・子8000ずつ
+    expect(d).toEqual([-16000, 64300, -8000, -40300]);
+  });
+
+  it("包の対象の部分と残りを分けたロン", () => {
+    const d = settleWin({
+      wins: [{ winner: 1, base: 16000, pao: 3, paoBase: 8000 }],
+      loser: 2,
+      dealer: 0,
+      honba: 0,
+      riichiSticks: 0,
+      rules,
+    });
+    // 包の分 32000 を折半、残り 32000 は放銃者
+    expect(d).toEqual([0, 64000, -48000, -16000]);
+  });
+
   it("ツモで複数の和了者は不正", () => {
     expect(() =>
       settleWin({

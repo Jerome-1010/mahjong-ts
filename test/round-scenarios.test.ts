@@ -352,3 +352,38 @@ describe("合法手の一覧", () => {
     expect(kinds).toContain(parseTile("1p").kind);
   });
 });
+
+describe("包", () => {
+  it("3つ目の三元牌をポンさせた人は大三元の包になる（ロンは放銃者と折半）", () => {
+    const round = new Round({
+      wall: makeWall({
+        hands: [A, "55z66z77z123m456p1s", D, C],
+        draws: "5z6z9m7z9p1p3m",
+      }),
+    });
+    drawAndDiscard(round); // 親が 5z
+    round.pon(1);
+    round.discard("1s");
+    round.pass();
+    drawAndDiscard(round); // 西家が 6z
+    round.pon(1);
+    round.discard("1m");
+    round.pass();
+    drawAndDiscard(round); // 西家
+    round.pass();
+    drawAndDiscard(round); // 北家が 7z
+    round.pon(1);
+    round.discard("2m");
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round);
+    round.pass();
+    drawAndDiscard(round); // 親が 3m
+    const r = round.ron(1);
+    if (r.type !== "ron") throw new Error("ロンになっていません");
+    expect(r.wins[0]?.pao).toBe(3);
+    expect(r.wins[0]?.score.yaku.map((y) => y.id)).toEqual(["daisangen"]);
+    expect(r.deltas).toEqual([-16000, 32000, 0, -16000]);
+  });
+});

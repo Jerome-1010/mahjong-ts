@@ -34,10 +34,15 @@ export interface WinEntry {
   /** 役満・数え役満を含む基本点（`basePoints` の戻り値の base）。 */
   readonly base: number;
   /**
-   * 包（責任払い）の対象者。大三元・大四喜・四槓子を確定させる副露をさせた人。
-   * ツモなら包の人が全額を払い、ロンなら放銃者と包の人が半額ずつ払う。
+   * 包（責任払い）の対象者。大三元・大四喜を確定させる副露をさせた人。
+   * ツモなら包の人が払い、ロンなら放銃者と包の人が半額ずつ払う。
    */
   readonly pao?: Seat;
+  /**
+   * 基本点のうち包の対象になる部分（例: 大三元＋字一色なら大三元の 8000）。
+   * 省略すると基本点の全額を包の対象にする。残りは通常どおり支払う。
+   */
+  readonly paoBase?: number;
 }
 
 export interface WinSettlementInput {
@@ -48,6 +53,46 @@ export interface WinSettlementInput {
   readonly honba: number;
   readonly riichiSticks: number;
   readonly rules: RuleConfig;
+}
+
+interface PartInput {
+  readonly winner: Seat;
+  readonly base: number;
+  readonly pao: Seat | undefined;
+  readonly loser: Seat | undefined;
+  readonly dealer: Seat;
+  readonly honba: number;
+  readonly sticks: number;
+  readonly rules: RuleConfig;
+}
+
+/** 1人の和了（またはその一部）の支払いを deltas に加える。 */
+function settlePart(deltas: Deltas, part: PartInput): void {
+  const { winner, pao, loser, dealer, honba, rules } = part;
+  const payment = calculatePayment(
+    part.base,
+    { dealer: winner === dealer, tsumo: loser === undefined, honba, riichiSticks: part.sticks },
+    rules,
+  );
+  if (loser !== undefined) {
+    const ron = payment.ron ?? 0;
+    if (pao !== undefined && pao !== loser) {
+      // 和了点を折半し、本場は放銃者が払う
+      const honbaPart = honba * rules.honbaPoints;
+      const half = Math.ceil((ron - honbaPart) / 2 / 100) * 100;
+      deltas[pao] -= half;
+      deltas[loser] -= ron - half;
+    } else {
+      deltas[loser] -= ron;
+    }
+  } else {
+    for (const s of SEATS) {
+      if (s === winner) continue;
+      const pay = s === dealer ? (payment.tsumoFromDealer ?? 0) : (payment.tsumoFromNonDealer ?? 0);
+      deltas[pao ?? s] -= pay;
+    }
+  }
+  deltas[winner] += payment.total;
 }
 
 /**
@@ -68,35 +113,23 @@ export function settleWin(input: WinSettlementInput): Deltas {
 
   ordered.forEach((w, index) => {
     const first = index === 0;
+    const common = { winner: w.winner, loser, dealer, rules };
     const honba = first ? input.honba : 0;
     const sticks = first ? input.riichiSticks : 0;
-    const isDealer = w.winner === dealer;
-    const payment = calculatePayment(
-      w.base,
-      { dealer: isDealer, tsumo: loser === undefined, honba, riichiSticks: sticks },
-      rules,
-    );
-    if (loser !== undefined) {
-      const ron = payment.ron ?? 0;
-      if (w.pao !== undefined && w.pao !== loser) {
-        // 和了点を折半し、本場は放銃者が払う
-        const honbaPart = honba * rules.honbaPoints;
-        const half = Math.ceil((ron - honbaPart) / 2 / 100) * 100;
-        deltas[w.pao] -= half;
-        deltas[loser] -= ron - half;
-      } else {
-        deltas[loser] -= ron;
-      }
+    const paoBase = w.pao === undefined ? 0 : Math.min(w.paoBase ?? w.base, w.base);
+    if (w.pao !== undefined && paoBase > 0 && paoBase < w.base) {
+      // 包の対象の部分（本場・供託を含む）と、残りの部分に分けて精算する
+      settlePart(deltas, { ...common, base: paoBase, pao: w.pao, honba, sticks });
+      settlePart(deltas, {
+        ...common,
+        base: w.base - paoBase,
+        pao: undefined,
+        honba: 0,
+        sticks: 0,
+      });
     } else {
-      for (const s of SEATS) {
-        if (s === w.winner) continue;
-        const pay =
-          s === dealer ? (payment.tsumoFromDealer ?? 0) : (payment.tsumoFromNonDealer ?? 0);
-        if (w.pao !== undefined) deltas[w.pao] -= pay;
-        else deltas[s] -= pay;
-      }
+      settlePart(deltas, { ...common, base: w.base, pao: w.pao, honba, sticks });
     }
-    deltas[w.winner] += payment.total;
   });
   return deltas;
 }

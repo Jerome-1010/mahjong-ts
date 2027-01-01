@@ -91,6 +91,8 @@ export interface RoundWin {
   readonly score: ScoreResult;
   /** 包の対象者。 */
   readonly pao?: Seat;
+  /** 包の対象になる役満の倍数（大四喜をダブル役満とするなら2）。 */
+  readonly paoYakuman?: number;
 }
 
 export type RoundResult =
@@ -710,12 +712,13 @@ export class Round {
     if (isWind(t.kind) && exposed.filter(isWind).length === 4) p.pao = from;
   }
 
-  private paoOf(seat: Seat, score: ScoreResult): { pao?: Seat } {
+  private paoOf(seat: Seat, score: ScoreResult): { pao?: Seat; paoYakuman?: number } {
     const pao = this.player(seat).pao;
     if (pao === undefined) return {};
-    const ids = score.yaku.map((y) => y.id);
-    if (ids.includes("daisangen") || ids.includes("daisuushii")) return { pao };
-    return {};
+    const paoYakuman = score.yaku
+      .filter((y) => y.id === "daisangen" || y.id === "daisuushii")
+      .reduce((sum, y) => sum + y.yakuman, 0);
+    return paoYakuman > 0 ? { pao, paoYakuman } : {};
   }
 
   /** 見逃した和了牌を記録する（同巡内フリテン・立直後フリテン）。 */
@@ -829,7 +832,7 @@ export class Round {
       wins: wins.map((w) => ({
         winner: w.seat,
         base: basePoints(w.score.han, w.score.fu, w.score.yakuman, this.rules).base,
-        ...(w.pao !== undefined ? { pao: w.pao } : {}),
+        ...(w.pao !== undefined ? { pao: w.pao, paoBase: 8000 * (w.paoYakuman ?? 1) } : {}),
       })),
       ...(loser !== undefined ? { loser } : {}),
       dealer: this.dealer,
