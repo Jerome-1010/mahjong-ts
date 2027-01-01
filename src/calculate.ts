@@ -53,7 +53,7 @@ export interface ScoreResult {
   /** 採用した和了形と待ち。 */
   readonly form: AgariForm;
   readonly wait: WaitType;
-  /** 表示用の要約（例: "30符4翻 7700"）。 */
+  /** 表示用の要約（例: "30符4翻 7700", "6翻 跳満 3000-6000"）。 */
   readonly summary: string;
 }
 
@@ -226,7 +226,7 @@ function summarize(
   payment: Payment,
 ): string {
   if (limit === "yakuman") return `${limitLabel(limit, yakuman)} ${payment.label}`;
-  const head = `${fu}符${han}翻`;
   const name = LIMIT_NAMES[limit];
-  return name ? `${head} ${name} ${payment.label}` : `${head} ${payment.label}`;
+  if (name) return `${han}翻 ${name} ${payment.label}`;
+  return `${fu}符${han}翻 ${payment.label}`;
 }

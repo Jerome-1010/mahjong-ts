@@ -1,3 +1,123 @@
 # mahjong-ts
 
-mahjong rules written in TypeScript
+日本のリーチ麻雀のルールを TypeScript で再現するライブラリです。
+牌の表記から手牌を作り、和了判定・向聴数・待ち・役・符・点数までを計算できます。
+
+- 依存ライブラリなし（実行時）
+- `strict` な TypeScript、ES Modules
+- Vitest による多数の例題テスト
+
+## 使い方
+
+```sh
+npm install
+npm test        # テスト
+npm run check   # 型チェック + Lint + テスト
+npm run build   # dist/ に出力
+```
+
+### 点数計算
+
+```ts
+import { calculateScore, EAST, parseHand, parseTile, parseTiles, SOUTH } from "mahjong-ts";
+
+const result = calculateScore(parseHand("34m567p22s340678s"), {
+  winTile: parseTile("2m"), // 和了牌
+  tsumo: true, // ツモ和了
+  seatWind: SOUTH, // 自風（南家）
+  roundWind: EAST, // 場風（東場）
+  riichi: true,
+  doraIndicators: parseTiles("1m"), // ドラ表示牌
+});
+
+if (result.ok) {
+  result.yaku.map((y) => `${y.name} ${y.han}翻`);
+  // => ["立直 1翻", "門前清自摸和 1翻", "断幺九 1翻", "平和 1翻"]
+  result.dora; // => { dora: 1, uraDora: 0, redFives: 1 }
+  result.summary; // => "6翻 跳満 3000-6000"
+  result.payment; // => { tsumoFromDealer: 6000, tsumoFromNonDealer: 3000, handPoints: 12000, ... }
+} else {
+  result.reason; // "not-agari"（和了形でない）または "no-yaku"（役がない）
+}
+```
+
+手牌は和了牌を **含まない13枚** でも、**含む14枚** でも渡せます（槓子は3枚として数えます）。
+同じ手牌に複数の読み方（面子の分け方・待ちの形）がある場合は、最も点数が高い読み方を採用します。
+
+### 向聴数・待ち・打牌候補
+
+```ts
+import { analyzeDiscards, calculateShanten, getWaits, kindToString, parseHand } from "mahjong-ts";
+
+calculateShanten(parseHand("123m456p789s1123z"));
+// => { shanten: 1, standard: 1, chiitoitsu: 5, kokushi: 7 }
+
+getWaits(parseHand("1112345678999m")).map(kindToString);
+// => ["1m", "2m", "3m", "4m", "5m", "6m", "7m", "8m", "9m"]
+
+const best = analyzeDiscards(parseHand("123m456p789s11225z"))[0];
+kindToString(best.discard); // => "5z"（5zを切ると1z・2zのシャンポン待ち、受け入れ4枚）
+```
+
+### ルールの変更
+
+第3引数で一部だけ指定すると、残りは既定値になります。
+
+```ts
+calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
+```
+
+設定できる項目と既定値は [`src/rules.ts`](src/rules.ts) の `RuleConfig` を参照してください。
+
+## 牌の表記
+
+| 表記           | 意味                                                  |
+| -------------- | ----------------------------------------------------- |
+| `123m`         | 萬子の1・2・3                                         |
+| `456p`         | 筒子の4・5・6                                         |
+| `789s`         | 索子の7・8・9                                         |
+| `1234567z`     | 東・南・西・北・白・發・中                            |
+| `0m` `0p` `0s` | 赤5                                                   |
+| `[789s]`       | 副露。連続3枚ならチー、同じ3枚ならポン、4枚なら大明槓 |
+| `{5555m}`      | 加槓                                                  |
+| `(1111z)`      | 暗槓                                                  |
+
+例: `"123m456p11z [789s] (1111z)"`
+
+## 対応しているルール
+
+- **和了形**: 通常形（4面子1雀頭）、七対子、国士無双
+- **向聴数**: 通常形・七対子・国士無双、待ち（自分で4枚使っている牌は除外）、打牌ごとの受け入れ
+- **役**（カッコ内は食い下がり後）
+  - 1翻: 立直、一発、門前清自摸和、平和、断幺九、一盃口、役牌（白・發・中・自風・場風）、嶺上開花、槍槓、海底摸月、河底撈魚
+  - 2翻: ダブル立直、三色同順(1)、一気通貫(1)、混全帯幺九(1)、七対子、対々和、三暗刻、三色同刻、三槓子、小三元、混老頭
+  - 3翻: 二盃口、純全帯幺九(2)、混一色(2)
+  - 6翻: 清一色(5)
+  - 役満: 天和、地和、人和（設定）、国士無双、国士無双十三面待ち、四暗刻、四暗刻単騎、大三元、字一色、緑一色、清老頭、小四喜、大四喜、四槓子、九蓮宝燈、純正九蓮宝燈
+- **符**: 副底・門前ロン・ツモ・面子・雀頭（連風牌は設定）・待ち、平和ツモ20符、七対子25符、喰い平和形30符
+- **点数**: 満貫〜三倍満、数え役満（設定）、役満の複合とダブル役満（設定）、切り上げ満貫（設定）、本場、供託
+- **ドラ**: 表ドラ・裏ドラ（立直時）・赤ドラ・槓ドラ（設定）
+
+まだ対応していないもの、既定値を決めるときに迷ったことは [docs/QUESTIONS.md](docs/QUESTIONS.md)（迷ったことリスト）にまとめています。
+
+## ディレクトリ構成
+
+```
+src/
+  tile.ts       牌の種類・表記・分類・ドラ表示牌
+  hand.ts       手牌と副露
+  agari.ts      和了形の判定と面子分解
+  shanten.ts    向聴数・待ち・受け入れ
+  interpret.ts  待ちの形の読み分け
+  yaku.ts       役の判定
+  fu.ts         符の計算
+  score.ts      翻・符から点数へ
+  dora.ts       ドラの枚数
+  calculate.ts  まとめて計算する calculateScore
+  rules.ts      ルール設定と既定値
+test/           Vitest のテスト
+```
+
+## ライセンス
+
+MIT
