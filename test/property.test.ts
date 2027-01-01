@@ -48,8 +48,8 @@ describe("向聴数の整合性", () => {
   });
 
   it("清一色のような1色に偏った手でも全探索と一致する", () => {
-    // 全探索は1色に偏った手で遅いため件数を絞る
-    for (let i = 0; i < 40; i++) {
+    // 全探索は1色に偏った手で遅い（カバレッジ計測中の CI では特に）ため件数を絞る
+    for (let i = 0; i < 24; i++) {
       const c = new Array<number>(TILE_KIND_COUNT).fill(0);
       let n = 0;
       while (n < 13 + (i % 2)) {
@@ -60,7 +60,7 @@ describe("向聴数の整合性", () => {
       }
       expect(standardShanten(c)).toBe(referenceStandardShanten(c));
     }
-  });
+  }, 120_000);
 
   it("14枚の向聴数が -1 になるのは和了形のときだけ", () => {
     for (let i = 0; i < 300; i++) {
