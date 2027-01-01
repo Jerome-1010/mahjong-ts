@@ -19,6 +19,7 @@ import {
   isDragon,
   isHonor,
   isYaochu,
+  NORTH,
   numberOf,
   TILE_KIND_COUNT,
   type Tile,
@@ -250,7 +251,7 @@ export function dangerMap(round: Round, self: Seat, threats: readonly Seat[]): n
   return result;
 }
 
-/** 自分から見えている牌の枚数（自分の手牌・全員の捨て牌と副露・ドラ表示牌）。 */
+/** 自分から見えている牌の枚数（自分の手牌・全員の捨て牌と副露・抜いた北・ドラ表示牌）。 */
 export function visibleCounts(round: Round, self: Seat): number[] {
   return toCounts([
     ...round.handOf(self).concealed,
@@ -258,7 +259,9 @@ export function visibleCounts(round: Round, self: Seat): number[] {
       const v = round.playerView(s);
       // 鳴かれた捨て牌は副露の側で数える
       const river = v.discards.filter((d) => !d.called).map((d) => d.tile);
-      return [...river, ...v.melds.flatMap((m) => m.tiles)];
+      // 三人麻雀で抜かれた北も見えている
+      const kita = Array.from({ length: v.kita }, () => ({ kind: NORTH, red: false }));
+      return [...river, ...v.melds.flatMap((m) => m.tiles), ...kita];
     }),
     ...round.doraIndicators,
   ]);

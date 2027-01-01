@@ -107,3 +107,26 @@ describe("strong のボット", () => {
     expect(differs).toBeGreaterThan(0);
   });
 });
+
+describe("見えている牌の数え方", () => {
+  it("三人麻雀で抜かれた北も見えている牌として数える", async () => {
+    const { visibleCounts, NORTH } = await import("../src/index.js");
+    for (let seed = 1; seed <= 20; seed++) {
+      const round = new Round({ rules: { players: 3 }, seed });
+      playRoundWithBots(round);
+      const kita = [0, 1, 2].reduce((a, s) => a + round.playerView(s as 0 | 1 | 2).kita, 0);
+      if (kita === 0) continue;
+      const inHands = [0, 1, 2]
+        .filter((s) => s !== 0)
+        .reduce(
+          (a, s) =>
+            a + round.handOf(s as 0 | 1 | 2).concealed.filter((t) => t.kind === NORTH).length,
+          0,
+        );
+      expect(visibleCounts(round, 0)[NORTH]).toBeGreaterThanOrEqual(kita);
+      expect((visibleCounts(round, 0)[NORTH] ?? 0) + inHands).toBeLessThanOrEqual(4);
+      return;
+    }
+    throw new Error("北を抜いた局が見つかりませんでした");
+  });
+});
