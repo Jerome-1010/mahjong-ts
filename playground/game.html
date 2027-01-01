@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>mahjong-ts ボットと対局</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 52rem; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.5; }
+      #status { font-weight: bold; margin-bottom: 0.5rem; }
+      .player { border: 1px solid #ccc; border-radius: 6px; padding: 0.3rem 0.6rem; margin: 0.3rem 0; }
+      .player.me { border-color: #36c; }
+      .river { font-size: 1.8rem; line-height: 1.1; word-break: break-all; }
+      .river .riichi { display: inline-block; transform: rotate(90deg); }
+      .river .called { opacity: 0.35; }
+      #hand { margin: 0.8rem 0; }
+      button.tile { font-size: 2.6rem; line-height: 1; padding: 0 0.05rem; background: none; border: 1px solid #bbb; border-radius: 4px; cursor: pointer; }
+      button.tile:disabled { opacity: 0.35; cursor: default; }
+      button.tile.drawn { margin-left: 0.8rem; }
+      #actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; min-height: 2.4rem; }
+      #actions button { font-size: 1rem; padding: 0.3rem 0.8rem; }
+      #actions button.primary { font-weight: bold; }
+      .hint { color: #666; }
+      #log { background: #f4f4f4; padding: 0.8rem; border-radius: 6px; white-space: pre-wrap; min-height: 3rem; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #1e1e1e; color: #ddd; }
+        #log { background: #2a2a2a; }
+        .hint { color: #aaa; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>ボット3人と対局（東風戦）</h1>
+    <p>切る牌をクリックします。ツモ・立直・カン・ロン・ポン・チーはボタンで選びます。<a href="./index.html">点数計算のページ</a></p>
+    <div id="status"></div>
+    <div id="table"></div>
+    <div id="hand"></div>
+    <div id="actions"></div>
+    <h2>局の結果</h2>
+    <pre id="log"></pre>
+
+    <script type="module">
+      import * as api from "../dist/index.js";
+      import { mountGame } from "./game.js";
+
+      mountGame(document, api, { length: "tonpuu", level: "standard" });
+    </script>
+  </body>
+</html>

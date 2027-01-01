@@ -85,12 +85,13 @@ node dist/bin.js game --tonpuu
 
 ### ブラウザで試す
 
-[`playground/index.html`](playground/index.html) は手牌を入力（牌のボタンをクリックしてもよい）して、役・符の内訳と点数、向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
+[`playground/game.html`](playground/game.html) ではボット3人と東風戦を打てます（切る牌をクリックし、ツモ・立直・カン・ロン・ポン・チーはボタンで選びます）。[`playground/index.html`](playground/index.html) は手牌を入力（牌のボタンをクリックしてもよい）して、役・符の内訳と点数、向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
 
 ```sh
 npm run build
 python3 -m http.server 8000
-# ブラウザで http://localhost:8000/playground/ を開く
+# ブラウザで http://localhost:8000/playground/ （点数計算）か
+# http://localhost:8000/playground/game.html （対局）を開く
 ```
 
 ### 点数計算
@@ -277,7 +278,7 @@ src/
 test/           Vitest のテスト（例題、点数表、乱数手牌の整合性、ボット同士の対局）
 bench/          速さの計測（npm run bench）
 examples/       そのまま動かせるサンプル
-playground/     ブラウザで試せる点数計算ページ
+playground/     ブラウザで試せる点数計算ページと、ボットと打つ対局ページ
 docs/           迷ったことリスト（QUESTIONS.md）
 ```
 
