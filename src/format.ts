@@ -82,8 +82,8 @@ export function formatShanten(hand: Hand): string {
 
 const WIND_NAMES = ["東", "南", "西", "北"];
 
-function seatLabel(seat: Seat, dealer: Seat): string {
-  const wind = seatWindOf(seat, dealer) as Wind;
+function seatLabel(seat: Seat, dealer: Seat, players: 3 | 4 = 4): string {
+  const wind = seatWindOf(seat, dealer, players) as Wind;
   return `P${seat + 1}(${WIND_NAMES[wind - 27]}家)`;
 }
 
@@ -98,10 +98,11 @@ const ABORTIVE_NAMES: Record<string, string> = {
 /** 1局の結果を1〜数行の文字列にする。 */
 export function formatRoundResult(info: RoundInfo, result: RoundResult): string {
   const head = `${roundName(info)} ${info.honba}本場`;
+  // 人数は点数の増減の長さでわかる
+  const players = result.deltas.length === 3 ? 3 : 4;
+  const label = (s: Seat) => seatLabel(s, info.dealer, players);
   const deltas = result.deltas
-    .map((d, s) =>
-      d === 0 ? null : `${seatLabel(s as Seat, info.dealer)} ${d > 0 ? "+" : ""}${d}`,
-    )
+    .map((d, s) => (d === 0 ? null : `${label(s as Seat)} ${d > 0 ? "+" : ""}${d}`))
     .filter((x) => x !== null)
     .join(" / ");
   switch (result.type) {
@@ -109,23 +110,21 @@ export function formatRoundResult(info: RoundInfo, result: RoundResult): string 
     case "ron": {
       const lines = result.wins.map((w) => {
         const how =
-          result.type === "tsumo"
-            ? "ツモ"
-            : `ロン（放銃 ${seatLabel(result.loser as Seat, info.dealer)}）`;
+          result.type === "tsumo" ? "ツモ" : `ロン（放銃 ${label(result.loser as Seat)}）`;
         const yaku = w.score.yaku.map((y) => y.name).join("・");
         const d = w.score.dora;
         const dora = d.dora + d.uraDora + d.redFives + (d.kita ?? 0);
-        return `${head}: ${seatLabel(w.seat, info.dealer)} ${how} ${yaku}${dora > 0 ? `・ドラ${dora}` : ""} ${w.score.summary}`;
+        return `${head}: ${label(w.seat)} ${how} ${yaku}${dora > 0 ? `・ドラ${dora}` : ""} ${w.score.summary}`;
       });
       return `${lines.join("\n")}\n  ${deltas}`;
     }
     case "exhaustiveDraw": {
       const tenpai = result.tenpai
-        .map((t, s) => (t ? seatLabel(s as Seat, info.dealer) : null))
+        .map((t, s) => (t ? label(s as Seat) : null))
         .filter((x) => x !== null);
       const nagashi =
         result.nagashiMangan.length > 0
-          ? ` 流し満貫: ${result.nagashiMangan.map((s) => seatLabel(s, info.dealer)).join("・")}`
+          ? ` 流し満貫: ${result.nagashiMangan.map((s) => label(s)).join("・")}`
           : "";
       return `${head}: 流局（聴牌: ${tenpai.length > 0 ? tenpai.join("・") : "なし"}）${nagashi}${deltas ? `\n  ${deltas}` : ""}`;
     }

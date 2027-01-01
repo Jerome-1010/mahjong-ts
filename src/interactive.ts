@@ -8,7 +8,7 @@ import { formatRoundResult } from "./format.js";
 import { botStep } from "./game/bot.js";
 import { Game } from "./game/game.js";
 import type { Round } from "./game/round.js";
-import { roundName, SEATS, type Seat, seatWindOf } from "./game/settlement.js";
+import { roundName, type Seat, seatsOf, seatWindOf } from "./game/settlement.js";
 import { handToString, meldToString } from "./hand.js";
 import { analyzeDiscards, getWaits } from "./shanten.js";
 import {
@@ -102,9 +102,9 @@ function describeTable(round: Round, human: Seat): string {
   const lines: string[] = [];
   const dora = round.doraIndicators.map(tileToString).join(" ");
   lines.push(`ドラ表示牌: ${dora}  残り ${round.remainingTiles}枚`);
-  for (const s of SEATS) {
+  for (const s of seatsOf(round.playerCount)) {
     const v = round.playerView(s);
-    const wind = WIND_NAMES[(seatWindOf(s, round.dealer) as Wind) - 27];
+    const wind = WIND_NAMES[(seatWindOf(s, round.dealer, round.playerCount) as Wind) - 27];
     const who = s === human ? "あなた" : `P${s + 1}`;
     const melds = v.melds.map(meldToString).join(" ");
     const discards = v.discards
@@ -253,7 +253,11 @@ async function resolveCalls(io: GameIO, round: Round, human: Seat): Promise<void
     for (const c of calls) {
       if (c.seat === human || !c.pon || !discard) continue;
       const k = discard.tile.kind;
-      if (isDragon(k) || k === seatWindOf(c.seat, round.dealer) || k === round.roundWind) {
+      if (
+        isDragon(k) ||
+        k === seatWindOf(c.seat, round.dealer, round.playerCount) ||
+        k === round.roundWind
+      ) {
         round.pon(c.seat);
         return;
       }

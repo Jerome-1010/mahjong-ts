@@ -13,7 +13,7 @@ findAgariForms findTile formatRoundResult formatScore formatShanten getWaits han
 isAgari isChiitoitsu isDragon isGameOver isHonor isKan isKokushi isMenzen isNumber isOpenMeld isSimple
 isStandardAgari isTenpai isTerminal isValidKind isWind isYaochu kindToString kokushiShanten kuikaeKinds
 makeKind makeMeld meldKind meldToString nextRound nextSeat numberOf parseHand parseTile parseTiles
-playInteractive playRoundWithBots removeOne removeTile resolveRules roundName sameTile seatWindOf
+playInteractive playRoundWithBots removeOne removeTile resolveRules roundName sameTile seatsOf seatWindOf
 settleExhaustiveDraw settleNagashiMangan settleWin shanten shantenOfTiles shuffle sortTiles
 standardShanten suitOf tile tileName tileToString tileToUnicode tilesToString toCounts totalHan
 totalYakuman uniqueTiles validateHand visibleCounts zeroDeltas

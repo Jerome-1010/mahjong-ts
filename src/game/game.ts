@@ -6,19 +6,26 @@ import { MahjongError } from "../errors.js";
 import type { RuleOverrides } from "../rules.js";
 import { EAST } from "../tile.js";
 import { Round, type RoundRecord, type RoundResult } from "./round.js";
-import { type FinalScore, finalScores, type RoundInfo, SEATS, type Seat } from "./settlement.js";
+import {
+  type FinalScore,
+  finalScores,
+  type PlayerCount,
+  type RoundInfo,
+  type Seat,
+  seatsOf,
+} from "./settlement.js";
 import { createRandom, type Random } from "./wall.js";
 
 export interface GameOptions {
   readonly rules?: RuleOverrides;
   /** 東風戦か半荘戦か。既定: "hanchan" */
   readonly length?: "tonpuu" | "hanchan";
-  /** 配給原点。既定: 25000 */
+  /** 配給原点。既定: 25000（三人麻雀は35000） */
   readonly startingPoints?: number;
-  /** 返し点。既定: 30000 */
+  /** 返し点。既定: 30000（三人麻雀は40000） */
   readonly returnPoints?: number;
-  /** 順位ウマ（千点単位）。既定: [20, 10, -10, -20] */
-  readonly uma?: readonly [number, number, number, number];
+  /** 順位ウマ（千点単位、1位から順に）。既定: [20, 10, -10, -20]（三人麻雀は [20, 0, -20]） */
+  readonly uma?: readonly number[];
   /** 誰かの持ち点が0点未満になったら終局する（トビ）。既定: true */
   readonly bust?: boolean;
   /**
@@ -50,6 +57,8 @@ export class Game {
   private readonly options: GameOptions;
   private readonly random: Random;
   private readonly scores: number[];
+  /** 人数（ルールの players）。 */
+  readonly playerCount: PlayerCount;
   private readonly records: GameRecord[] = [];
   private current: Round;
   private finished = false;
@@ -59,8 +68,9 @@ export class Game {
     this.options = options;
     this.length = options.length ?? "hanchan";
     this.random = options.random ?? createRandom(options.seed ?? Date.now());
-    const start = options.startingPoints ?? 25000;
-    this.scores = [start, start, start, start];
+    this.playerCount = options.rules?.players === 3 ? 3 : 4;
+    const start = this.startingPoints;
+    this.scores = new Array<number>(this.playerCount).fill(start);
     this.current = this.createRound({ roundWind: EAST, dealer: 0, honba: 0, riichiSticks: 0 });
   }
 
@@ -95,7 +105,7 @@ export class Game {
     if (!result) throw new MahjongError("局がまだ終わっていません");
     const info = this.current.info;
     const scores = this.current.currentScores;
-    for (const s of SEATS) this.scores[s] = scores[s] as number;
+    for (const s of seatsOf(this.playerCount)) this.scores[s] = scores[s] as number;
     this.records.push({ info, result, round: this.current.toRecord(), scores: [...this.scores] });
 
     const next = result.next;
@@ -123,8 +133,8 @@ export class Game {
   finalResult(): FinalScore[] {
     if (!this.finished) throw new MahjongError("まだ終局していません");
     return finalScores(this.scores, {
-      returnPoints: this.options.returnPoints ?? 30000,
-      startingPoints: this.options.startingPoints ?? 25000,
+      returnPoints: this.returnPoints,
+      startingPoints: this.startingPoints,
       ...(this.options.uma ? { uma: this.options.uma } : {}),
     });
   }
@@ -141,11 +151,19 @@ export class Game {
     });
   }
 
+  private get startingPoints(): number {
+    return this.options.startingPoints ?? (this.playerCount === 3 ? 35000 : 25000);
+  }
+
+  private get returnPoints(): number {
+    return this.options.returnPoints ?? (this.playerCount === 3 ? 40000 : 30000);
+  }
+
   /** 持ち点の高い順（同点は起家に近い順）。 */
   private ranking(): Seat[] {
-    return SEATS.slice().sort(
-      (a, b) => (this.scores[b] as number) - (this.scores[a] as number) || a - b,
-    );
+    return seatsOf(this.playerCount)
+      .slice()
+      .sort((a, b) => (this.scores[b] as number) - (this.scores[a] as number) || a - b);
   }
 
   private shouldEnd(info: RoundInfo, result: RoundResult, next: RoundInfo): boolean {
@@ -155,7 +173,8 @@ export class Game {
       next,
       abortive: result.type === "abortiveDraw",
       length: this.length,
-      returnPoints: this.options.returnPoints ?? 30000,
+      returnPoints: this.returnPoints,
+      players: this.playerCount,
       bust: this.options.bust ?? true,
       extension: this.options.extension ?? true,
       agariYame: this.options.agariYame ?? false,
@@ -177,6 +196,8 @@ export interface GameOverInput {
   readonly bust: boolean;
   readonly extension: boolean;
   readonly agariYame: boolean;
+  /** 人数。既定: 4 */
+  readonly players?: PlayerCount;
 }
 
 /** 局が終わった時点で終局するかどうかを判定する。 */
@@ -194,9 +215,15 @@ export function isGameOver(input: GameOverInput): boolean {
   if (inExtension && someoneReached) return true;
 
   // アガリ止め: 最終局で親が連荘し、単独トップなら終局
-  if (input.agariYame && current === lastIndex && info.dealer === 3 && next.dealer === 3) {
-    const dealerScore = scores[3] ?? 0;
-    const top = scores.every((s, i) => i === 3 || s < dealerScore);
+  const lastSeat = (input.players ?? 4) - 1;
+  if (
+    input.agariYame &&
+    current === lastIndex &&
+    info.dealer === lastSeat &&
+    next.dealer === lastSeat
+  ) {
+    const dealerScore = scores[lastSeat] ?? 0;
+    const top = scores.every((s, i) => i === lastSeat || s < dealerScore);
     if (!input.abortive && top) return true;
   }
 

@@ -107,7 +107,9 @@ function validateContext(hand: Hand, ctx: WinContext, rules: RuleConfig): void {
   if (riichi && !isMenzen(hand)) throw new MahjongError("副露していると立直できません");
   if (ctx.ippatsu && !riichi) throw new MahjongError("一発は立直しているときだけ成立します");
   if (ctx.rinshan && !ctx.tsumo) throw new MahjongError("嶺上開花はツモ和了だけです");
-  if (ctx.rinshan && !hand.melds.some(isKan)) throw new MahjongError("嶺上開花には槓が必要です");
+  if (ctx.rinshan && !hand.melds.some(isKan) && !(ctx.kita && ctx.kita > 0)) {
+    throw new MahjongError("嶺上開花には槓（三人麻雀では北抜きでもよい）が必要です");
+  }
   if (ctx.chankan && ctx.tsumo) throw new MahjongError("槍槓はロン和了だけです");
   if (ctx.rinshan && ctx.lastTile) throw new MahjongError("嶺上牌は海底牌になりません");
   if (ctx.chankan && ctx.lastTile) throw new MahjongError("槍槓と河底撈魚は同時に成立しません");

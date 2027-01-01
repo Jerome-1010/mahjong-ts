@@ -20,10 +20,16 @@ export function createRandom(seed: number): Random {
   };
 }
 
-/** 136枚の牌一式を作る。赤ドラはルールの枚数だけ通常の5と置き換える。 */
-export function createTileSet(rules: Pick<RuleConfig, "redFives">): Tile[] {
+/**
+ * 牌一式を作る（4人なら136枚、三人麻雀なら2萬〜8萬を除いた108枚）。
+ * 赤ドラはルールの枚数だけ通常の5と置き換える。
+ */
+export function createTileSet(
+  rules: Pick<RuleConfig, "redFives"> & Partial<Pick<RuleConfig, "players">>,
+): Tile[] {
   const tiles: Tile[] = [];
   for (let kind = 0; kind < TILE_KIND_COUNT; kind++) {
+    if (rules.players === 3 && kind >= 1 && kind <= 7) continue;
     let reds = 0;
     if (kind < 27 && numberOf(kind) === 5) {
       reds = [rules.redFives.m, rules.redFives.p, rules.redFives.s][Math.floor(kind / 9)] ?? 0;

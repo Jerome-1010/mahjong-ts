@@ -28,6 +28,7 @@ import {
   isWind,
   isYaochu,
   kindToString,
+  NORTH,
   parseTile,
   sortTiles,
   type Tile,
@@ -41,10 +42,11 @@ import {
   type Deltas,
   nextRound,
   nextSeat,
+  type PlayerCount,
   type RoundInfo,
   type RoundOutcome,
-  SEATS,
   type Seat,
+  seatsOf,
   seatWindOf,
   settleExhaustiveDraw,
   settleNagashiMangan,
@@ -85,6 +87,8 @@ export interface PlayerView {
   readonly doubleRiichi: boolean;
   readonly ippatsu: boolean;
   readonly score: number;
+  /** 三人麻雀で抜いた北の枚数。 */
+  readonly kita: number;
 }
 
 export type AbortiveReason =
@@ -138,6 +142,8 @@ export type RoundEvent =
   /** チー・ポン・大明槓。 */
   | { readonly type: "call"; readonly seat: Seat; readonly from: Seat; readonly meld: Meld }
   | { readonly type: "ankan" | "kakan"; readonly seat: Seat; readonly meld: Meld }
+  /** 三人麻雀で北を抜いた。 */
+  | { readonly type: "kita"; readonly seat: Seat; readonly tile: Tile }
   /** 新しいドラ表示牌がめくられた。 */
   | { readonly type: "dora"; readonly indicator: Tile }
   | { readonly type: "end"; readonly result: RoundResult };
@@ -152,6 +158,7 @@ export type RoundAction =
   | { readonly type: "tsumo" }
   | { readonly type: "ankan" | "kakan"; readonly kind: string }
   | { readonly type: "kyuushuKyuuhai" }
+  | { readonly type: "kita" }
   | { readonly type: "ron"; readonly seats: readonly Seat[] }
   | { readonly type: "pon" | "minkan"; readonly seat: Seat }
   | { readonly type: "chi"; readonly seat: Seat; readonly tiles: readonly [string, string] }
@@ -165,7 +172,7 @@ export interface RoundRecord {
   readonly honba: number;
   readonly riichiSticks: number;
   readonly scores: readonly number[];
-  /** 牌山136枚（MPSZ 表記）。 */
+  /** 牌山（4人なら136枚、三人麻雀なら108枚。MPSZ 表記）。 */
   readonly wall: readonly string[];
   readonly actions: readonly RoundAction[];
 }
@@ -185,10 +192,10 @@ export interface RoundOptions {
   readonly dealer?: Seat;
   readonly honba?: number;
   readonly riichiSticks?: number;
-  /** 局開始時の持ち点。既定: 全員25000 */
+  /** 局開始時の持ち点。既定: 全員25000（三人麻雀は35000） */
   readonly scores?: readonly number[];
   /**
-   * 牌山（136枚）。先頭から配牌・ツモに使い、末尾14枚を王牌とする。
+   * 牌山（4人なら136枚、三人麻雀なら108枚）。先頭から配牌・ツモに使い、末尾14枚を王牌とする。
    * 王牌は [嶺上牌4枚, ドラ表示牌, 裏ドラ表示牌, 槓ドラ表示牌, 槓裏表示牌, ...] の順に並ぶ。
    * 省略するとシャッフルした牌山を使う。
    */
@@ -215,9 +222,13 @@ interface PlayerState {
   forbidden: TileKind[];
   /** 包の対象者。 */
   pao?: Seat;
+  /** 抜いた北の枚数（三人麻雀）。 */
+  kita: number;
 }
 
-const LIVE_WALL_SIZE = 122;
+const DEAD_WALL_SIZE = 14;
+/** 王牌の嶺上牌の枚数。これを超える補充は、山の最後から王牌へ移した牌を使う。 */
+const RINSHAN_TILES = 4;
 const MAX_KANS = 4;
 
 /** 1局分の進行を管理する。 */
@@ -226,6 +237,10 @@ export class Round {
   readonly roundWind: Wind;
   readonly dealer: Seat;
   readonly honba: number;
+  /** 人数（4 か 3）。 */
+  readonly playerCount: PlayerCount;
+  private readonly seats: readonly Seat[];
+  private readonly liveWallSize: number;
   private riichiSticks: number;
   private readonly startSticks: number;
   private readonly scores: number[];
@@ -233,6 +248,8 @@ export class Round {
   private readonly players: PlayerState[];
   private drawIndex = 0;
   private kanCount = 0;
+  /** 嶺上牌を引いた回数（槓と北抜き）。 */
+  private replacementDraws = 0;
   private revealedDora = 1;
   private pendingDoraReveal = 0;
   private turn: Seat;
@@ -254,25 +271,28 @@ export class Round {
 
   constructor(options: RoundOptions = {}) {
     this.rules = resolveRules(options.rules);
-    if (this.rules.players !== 4) {
-      throw new MahjongError("局の進行は4人麻雀だけに対応しています（三人麻雀は点数計算のみ）");
-    }
+    const n = this.rules.players;
+    this.playerCount = n;
+    this.seats = seatsOf(n);
+    const wallSize = n === 3 ? 108 : 136;
+    this.liveWallSize = wallSize - DEAD_WALL_SIZE;
     this.roundWind = options.roundWind ?? EAST;
     this.dealer = options.dealer ?? 0;
     this.honba = options.honba ?? 0;
     this.riichiSticks = options.riichiSticks ?? 0;
     this.startSticks = this.riichiSticks;
-    this.scores = [...(options.scores ?? [25000, 25000, 25000, 25000])];
+    this.scores = [...(options.scores ?? new Array<number>(n).fill(n === 3 ? 35000 : 25000))];
     this.initialScores = [...this.scores];
-    if (this.scores.length !== 4) throw new MahjongError("持ち点は4人分必要です");
+    if (this.scores.length !== n) throw new MahjongError(`持ち点は${n}人分必要です`);
+    if (this.dealer >= n) throw new MahjongError("親の席が人数を超えています");
     if (options.wall) {
-      if (options.wall.length !== 136) throw new MahjongError("牌山は136枚必要です");
+      if (options.wall.length !== wallSize) throw new MahjongError(`牌山は${wallSize}枚必要です`);
       this.wall = [...options.wall];
     } else {
       const random = options.random ?? createRandom(options.seed ?? Date.now());
       this.wall = shuffle(createTileSet(this.rules), random);
     }
-    this.players = SEATS.map(() => ({
+    this.players = this.seats.map(() => ({
       concealed: [],
       melds: [],
       discards: [],
@@ -283,10 +303,11 @@ export class Round {
       passed: [],
       passedAfterRiichi: [],
       forbidden: [],
+      kita: 0,
     }));
     // 配牌: 親から順に13枚ずつ
-    for (let i = 0; i < 4; i++) {
-      const seat = ((this.dealer + i) % 4) as Seat;
+    for (let i = 0; i < n; i++) {
+      const seat = ((this.dealer + i) % n) as Seat;
       const p = this.player(seat);
       p.concealed = sortTiles(this.wall.slice(this.drawIndex, this.drawIndex + 13));
       this.drawIndex += 13;
@@ -294,7 +315,7 @@ export class Round {
     this.turn = this.dealer;
     this.log.push({
       type: "deal",
-      hands: SEATS.map((s) => [...this.player(s).concealed]),
+      hands: this.seats.map((s) => [...this.player(s).concealed]),
       dora: this.doraIndicators[0] as Tile,
     });
   }
@@ -354,6 +375,9 @@ export class Round {
       case "kyuushuKyuuhai":
         this.kyuushuKyuuhai();
         return;
+      case "kita":
+        this.kita();
+        return;
       case "ron":
         this.ron(action.seats);
         return;
@@ -401,7 +425,7 @@ export class Round {
 
   /** 山に残っているツモ可能な枚数。 */
   get remainingTiles(): number {
-    return LIVE_WALL_SIZE - this.kanCount - this.drawIndex;
+    return this.liveWallSize - this.replacementDraws - this.drawIndex;
   }
 
   /** 供託の立直棒の本数。 */
@@ -434,7 +458,7 @@ export class Round {
     const p = this.player(seat);
     return {
       seat,
-      wind: seatWindOf(seat, this.dealer),
+      wind: seatWindOf(seat, this.dealer, this.playerCount),
       concealed: [...p.concealed],
       melds: [...p.melds],
       discards: p.discards.map((d) => ({ ...d })),
@@ -442,6 +466,7 @@ export class Round {
       doubleRiichi: p.doubleRiichi,
       ippatsu: p.ippatsu,
       score: this.scores[seat] as number,
+      kita: p.kita,
     };
   }
 
@@ -582,7 +607,7 @@ export class Round {
       this.kakanTile = { seat, tile: shown };
       this.chankanSource = "ankan";
       this.phaseValue = "afterKakan";
-      if (SEATS.some((s) => s !== seat && this.canChankan(s))) return;
+      if (this.seats.some((s) => s !== seat && this.canChankan(s))) return;
       this.kakanTile = null;
       this.phaseValue = "discard";
     }
@@ -703,35 +728,78 @@ export class Round {
     return kinds.size >= 9;
   }
 
+  /**
+   * 三人麻雀で北を抜く（抜きドラ）。北を手牌から外して脇に置き、嶺上牌を引く。
+   * 槓と同じく第一巡と一発を消す。立直中はツモった北だけを抜ける。
+   */
+  kita(): void {
+    this.act({ type: "kita" }, () => this.kitaImpl());
+  }
+
+  private kitaImpl(): void {
+    this.expectPhase("discard");
+    if (!this.canKita()) throw new MahjongError("北を抜けません");
+    const seat = this.turn;
+    const p = this.player(seat);
+    const index = p.riichi
+      ? findTile(p.concealed, this.lastDrawn as Tile)
+      : p.concealed.findIndex((t) => t.kind === NORTH);
+    const t = p.concealed[index] as Tile;
+    p.concealed.splice(index, 1);
+    p.kita++;
+    this.log.push({ type: "kita", seat, tile: t });
+    this.breakFirstTurnAndIppatsu();
+    this.drawRinshan(false);
+  }
+
+  /** 北を抜けるか（三人麻雀で、ツモ後に北を持っていて、山が残っているとき）。 */
+  canKita(): boolean {
+    if (this.playerCount !== 3 || this.phaseValue !== "discard" || this.lastDrawn === null) {
+      return false;
+    }
+    if (this.remainingTiles <= 0) return false;
+    const p = this.player(this.turn);
+    if (p.riichi) return this.lastDrawn.kind === NORTH;
+    return p.concealed.some((t) => t.kind === NORTH);
+  }
+
   // ---------------------------------------------------------------- 他家の行動
 
   /** 打牌（または加槓）に対して各プレイヤーができる行動。 */
   availableCalls(): CallOptions[] {
     if (this.phaseValue === "afterKakan" && this.kakanTile) {
       const { seat: from } = this.kakanTile;
-      return SEATS.filter((s) => s !== from).map((s) => ({
-        seat: s,
-        ron: this.canChankan(s),
-        pon: false,
-        minkan: false,
-        chi: [],
-      }));
+      return this.seats
+        .filter((s) => s !== from)
+        .map((s) => ({
+          seat: s,
+          ron: this.canChankan(s),
+          pon: false,
+          minkan: false,
+          chi: [],
+        }));
     }
     if (this.phaseValue !== "afterDiscard" || !this.lastDiscard) return [];
     const { seat: from, tile: t } = this.lastDiscard;
     const last = this.remainingTiles <= 0;
-    return SEATS.filter((s) => s !== from).map((s) => {
-      const p = this.player(s);
-      const same = p.concealed.filter((x) => x.kind === t.kind).length;
-      const canMeld = !last && !p.riichi;
-      return {
-        seat: s,
-        ron: this.canRon(s, t, false),
-        pon: canMeld && same >= 2,
-        minkan: canMeld && same >= 3 && this.kanCount < MAX_KANS,
-        chi: canMeld && s === nextSeat(from) ? chiOptions(p.concealed, t) : [],
-      };
-    });
+    return this.seats
+      .filter((s) => s !== from)
+      .map((s) => {
+        const p = this.player(s);
+        const same = p.concealed.filter((x) => x.kind === t.kind).length;
+        const canMeld = !last && !p.riichi;
+        return {
+          seat: s,
+          ron: this.canRon(s, t, false),
+          pon: canMeld && same >= 2,
+          minkan: canMeld && same >= 3 && this.kanCount < MAX_KANS,
+          // 三人麻雀ではチーできない
+          chi:
+            canMeld && this.playerCount === 4 && s === nextSeat(from)
+              ? chiOptions(p.concealed, t)
+              : [],
+        };
+      });
   }
 
   /** ロンする（複数人を同時に指定できる）。 */
@@ -763,7 +831,9 @@ export class Round {
 
     // 頭ハネ: 放銃者の下家に近い順に並べ、ダブロンなしなら先頭だけ
     const ordered = [...list].sort(
-      (a, b) => ((a - source.seat + 4) % 4) - ((b - source.seat + 4) % 4),
+      (a, b) =>
+        ((a - source.seat + this.playerCount) % this.playerCount) -
+        ((b - source.seat + this.playerCount) % this.playerCount),
     );
     const winners = this.rules.allowMultipleRon ? ordered : ordered.slice(0, 1);
     const wins: RoundWin[] = winners.map((seat) => {
@@ -883,7 +953,7 @@ export class Round {
       this.finishExhaustiveDraw();
       return;
     }
-    this.turn = nextSeat(from);
+    this.turn = nextSeat(from, this.playerCount);
     this.phaseValue = "draw";
   }
 
@@ -894,7 +964,7 @@ export class Round {
   }
 
   private indicators(offset: number, count: number): Tile[] {
-    const dead = this.wall.slice(LIVE_WALL_SIZE);
+    const dead = this.wall.slice(this.liveWallSize);
     const result: Tile[] = [];
     for (let i = 0; i < count; i++) result.push(dead[offset + i * 2] as Tile);
     return result;
@@ -927,10 +997,16 @@ export class Round {
     this.phaseValue = "discard";
   }
 
-  private drawRinshan(): void {
-    const dead = this.wall.slice(LIVE_WALL_SIZE);
-    const t = dead[this.kanCount] as Tile;
-    this.kanCount++;
+  private drawRinshan(kan = true): void {
+    const r = this.replacementDraws;
+    // 嶺上牌4枚を使い切ったら、王牌へ移した山の最後の牌から補充する
+    const t = (
+      r < RINSHAN_TILES
+        ? this.wall[this.liveWallSize + r]
+        : this.wall[this.liveWallSize - 1 - (r - RINSHAN_TILES)]
+    ) as Tile;
+    this.replacementDraws++;
+    if (kan) this.kanCount++;
     this.receiveDraw(t, true);
   }
 
@@ -995,7 +1071,7 @@ export class Round {
 
   /** 見逃した和了牌を記録する（同巡内フリテン・立直後フリテン）。 */
   private recordPassed(from: Seat, t: Tile, caller?: Seat): void {
-    for (const s of SEATS) {
+    for (const s of this.seats) {
       if (s === from || s === caller) continue;
       const p = this.player(s);
       const waits = getWaits({ concealed: p.concealed, melds: p.melds });
@@ -1036,7 +1112,7 @@ export class Round {
     const ctx: WinContext = {
       winTile,
       tsumo,
-      seatWind: seatWindOf(seat, this.dealer),
+      seatWind: seatWindOf(seat, this.dealer, this.playerCount),
       roundWind: this.roundWind,
       riichi: p.riichi && !p.doubleRiichi,
       doubleRiichi: p.doubleRiichi,
@@ -1050,6 +1126,7 @@ export class Round {
       uraDoraIndicators: this.indicators(5, this.revealedDora),
       honba: this.honba,
       riichiSticks: this.riichiSticks,
+      ...(p.kita > 0 ? { kita: p.kita } : {}),
     };
     return calculateScore(hand, ctx, this.rules);
   }
@@ -1077,17 +1154,18 @@ export class Round {
   }
 
   private checkAbortiveAfterDiscard(): boolean {
-    // 四風連打: 第一巡の4枚がすべて同じ風牌
-    if (this.abortiveEnabled("suufonRenda") && this.noCalls && this.discardCount === 4) {
-      const firsts = SEATS.map((s) => this.player(s).discards[0]?.tile.kind);
+    // 四風連打: 第一巡の4枚がすべて同じ風牌（4人麻雀だけ）
+    const four = this.playerCount === 4;
+    if (four && this.abortiveEnabled("suufonRenda") && this.noCalls && this.discardCount === 4) {
+      const firsts = this.seats.map((s) => this.player(s).discards[0]?.tile.kind);
       const k = firsts[0];
       if (k !== undefined && isWind(k) && firsts.every((x) => x === k)) {
         this.finishAbortiveDraw("suufonRenda");
         return true;
       }
     }
-    // 四家立直
-    if (this.abortiveEnabled("suuchaRiichi") && this.players.every((p) => p.riichi)) {
+    // 四家立直（4人麻雀だけ）
+    if (four && this.abortiveEnabled("suuchaRiichi") && this.players.every((p) => p.riichi)) {
       this.finishAbortiveDraw("suuchaRiichi");
       return true;
     }
@@ -1108,7 +1186,7 @@ export class Round {
   }
 
   private applyDeltas(deltas: Deltas): void {
-    for (const s of SEATS) this.scores[s] = (this.scores[s] as number) + deltas[s];
+    for (const s of this.seats) this.scores[s] = (this.scores[s] as number) + (deltas[s] ?? 0);
   }
 
   private finish(result: RoundResult): RoundResult {
@@ -1139,21 +1217,21 @@ export class Round {
       wins,
       ...(loser !== undefined ? { loser } : {}),
       deltas,
-      next: stripRepeat(nextRound(this.info, outcome, 0)),
+      next: stripRepeat(nextRound(this.info, outcome, 0, this.playerCount)),
     });
   }
 
   private finishExhaustiveDraw(): void {
-    const tenpai = SEATS.map((s) => isTenpai(this.handOf(s)));
+    const tenpai = this.seats.map((s) => isTenpai(this.handOf(s)));
     const nagashi = this.rules.nagashiMangan
-      ? SEATS.filter((s) => {
+      ? this.seats.filter((s) => {
           const ds = this.player(s).discards;
           return ds.length > 0 && ds.every((d) => !d.called && YAOCHU_KINDS.includes(d.tile.kind));
         })
       : [];
-    const deltas = zeroDeltas();
+    const deltas = zeroDeltas(this.playerCount);
     const add = (d: Deltas) => {
-      for (const s of SEATS) deltas[s] += d[s];
+      for (const s of this.seats) deltas[s] = (deltas[s] ?? 0) + (d[s] ?? 0);
     };
     if (nagashi.length > 0) add(settleNagashiMangan(nagashi, this.dealer, this.rules, this.honba));
     if (nagashi.length === 0 || this.rules.nagashiManganWithNotenPenalty) {
@@ -1169,17 +1247,19 @@ export class Round {
       tenpai,
       nagashiMangan: nagashi,
       deltas,
-      next: stripRepeat(nextRound(this.info, outcome, this.riichiSticks)),
+      next: stripRepeat(nextRound(this.info, outcome, this.riichiSticks, this.playerCount)),
     });
   }
 
   private finishAbortiveDraw(reason: AbortiveReason): RoundResult {
-    const deltas = zeroDeltas();
+    const deltas = zeroDeltas(this.playerCount);
     return this.finish({
       type: "abortiveDraw",
       reason,
       deltas,
-      next: stripRepeat(nextRound(this.info, { type: "abortiveDraw" }, this.riichiSticks)),
+      next: stripRepeat(
+        nextRound(this.info, { type: "abortiveDraw" }, this.riichiSticks, this.playerCount),
+      ),
     });
   }
 }

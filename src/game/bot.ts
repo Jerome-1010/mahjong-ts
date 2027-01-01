@@ -27,7 +27,7 @@ import {
 } from "../tile.js";
 import { kuikaeKinds } from "./calls.js";
 import type { Round } from "./round.js";
-import { SEATS, type Seat, seatWindOf } from "./settlement.js";
+import { type Seat, seatsOf, seatWindOf } from "./settlement.js";
 
 export interface BotOptions {
   /**
@@ -80,6 +80,11 @@ function botDiscardPhase(round: Round, level: NonNullable<BotOptions["level"]>):
     round.tsumo();
     return;
   }
+  // 三人麻雀では北はすぐに抜く（抜きドラ）
+  if (round.canKita()) {
+    round.kita();
+    return;
+  }
   const seat = round.currentSeat;
   const view = round.playerView(seat);
   if (view.riichi) {
@@ -98,7 +103,9 @@ function botDiscardPhase(round: Round, level: NonNullable<BotOptions["level"]>):
   if (level === "strong") options = rankStrong(round, seat, hand, options);
   let best = options[0];
   // 他家の立直に対して、聴牌していなければ安全な牌を切る
-  const threats = SEATS.filter((s) => s !== seat && round.playerView(s).riichi);
+  const threats = seatsOf(round.playerCount).filter(
+    (s) => s !== seat && round.playerView(s).riichi,
+  );
   if (
     threats.length > 0 &&
     best &&
@@ -156,7 +163,11 @@ function botCallPhase(round: Round, config: BotConfig): void {
 }
 
 function isYakuhai(round: Round, seat: Seat, kind: TileKind): boolean {
-  return isDragon(kind) || kind === seatWindOf(seat, round.dealer) || kind === round.roundWind;
+  return (
+    isDragon(kind) ||
+    kind === seatWindOf(seat, round.dealer, round.playerCount) ||
+    kind === round.roundWind
+  );
 }
 
 /**
@@ -201,7 +212,9 @@ function worthCalling(
     after = Math.min(after, shanten({ concealed: rest, melds }));
   }
   if (after >= before) return false;
-  const threatened = SEATS.some((s) => s !== seat && round.playerView(s).riichi);
+  const threatened = seatsOf(round.playerCount).some(
+    (s) => s !== seat && round.playerView(s).riichi,
+  );
   if (threatened && after > 0) return false;
   return hasYakuPath(round, seat, { concealed, melds });
 }
@@ -241,7 +254,7 @@ export function dangerMap(round: Round, self: Seat, threats: readonly Seat[]): n
 export function visibleCounts(round: Round, self: Seat): number[] {
   return toCounts([
     ...round.handOf(self).concealed,
-    ...SEATS.flatMap((s) => {
+    ...seatsOf(round.playerCount).flatMap((s) => {
       const v = round.playerView(s);
       // 鳴かれた捨て牌は副露の側で数える
       const river = v.discards.filter((d) => !d.called).map((d) => d.tile);
@@ -297,7 +310,9 @@ function weakTenpaiFold(
   const visible = visibleCounts(round, seat);
   const waits = best.acceptance.reduce((sum, k) => sum + Math.max(0, 4 - (visible[k] ?? 0)), 0);
   if (waits > 2) return false;
-  const threats = SEATS.filter((s) => s !== seat && round.playerView(s).riichi);
+  const threats = seatsOf(round.playerCount).filter(
+    (s) => s !== seat && round.playerView(s).riichi,
+  );
   return (dangerMap(round, seat, threats)[best.discard] ?? 0) >= 6;
 }
 

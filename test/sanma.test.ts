@@ -5,7 +5,6 @@ import {
   EAST,
   NORTH,
   parseTile,
-  Round,
   resolveRules,
 } from "../src/index.js";
 import { calc, win } from "./helpers.js";
@@ -100,9 +99,5 @@ describe("三人麻雀の入力チェック", () => {
 
   it("players は 3 か 4", () => {
     expect(() => resolveRules({ players: 5 as 4 })).toThrow(/players/);
-  });
-
-  it("局の進行は4人だけ", () => {
-    expect(() => new Round({ rules: sanma, seed: 1 })).toThrow(/4人麻雀/);
   });
 });

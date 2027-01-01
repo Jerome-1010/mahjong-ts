@@ -16,7 +16,7 @@ import { EAST, parseTile, parseTiles, SOUTH, WINDS, type Wind } from "./tile.js"
 export const USAGE = `使い方:
   mahjong-ts score <手牌> <和了牌> [オプション]   点数を計算する
   mahjong-ts shanten <手牌>                      向聴数・待ち・打牌候補を表示する
-  mahjong-ts play [--seed <数>] [--tonpuu]       ボット4人の対局を観戦する
+  mahjong-ts play [--seed <数>] [--tonpuu] [--sanma]  ボットの対局を観戦する（--sanma で三人麻雀）
   mahjong-ts game [--seed <数>] [--tonpuu]       ボット3人と対局する（対話モード）
 
 手牌の例: "123m456p789s11z [555z]"（[ ] は副露、( ) は暗槓、{ } は加槓）
@@ -36,7 +36,7 @@ score のオプション:
   --ura <牌>          裏ドラ表示牌
   --honba <数>        本場
   --sticks <数>       供託の立直棒の本数
-  --sanma             三人麻雀（ツモ損）
+  --sanma             三人麻雀（score はツモ損で計算、play は3人で対局）
   --kita <数>         三人麻雀で抜いた北の枚数
   --kiriage           切り上げ満貫あり
   --no-kuitan         喰いタンなし`;
@@ -114,7 +114,8 @@ export function runCli(args: readonly string[]): CliResult {
     }
     if (command === "play") {
       const seed = values.seed === undefined ? Date.now() : parseCount(values.seed, "シード");
-      return { code: 0, output: playBotGame(seed, values.tonpuu ? "tonpuu" : "hanchan") };
+      const length = values.tonpuu ? "tonpuu" : "hanchan";
+      return { code: 0, output: playBotGame(seed, length, values.sanma ? 3 : 4) };
     }
     if (command === "score") {
       if (rest.length !== 2) return { code: 1, output: USAGE };
@@ -152,9 +153,14 @@ export function runCli(args: readonly string[]): CliResult {
 }
 
 /** ボット4人で1回対局し、局ごとの結果と最終順位を文字列にする。 */
-export function playBotGame(seed: number, length: "tonpuu" | "hanchan"): string {
-  const game = new Game({ seed, length });
-  const lines = [`${length === "tonpuu" ? "東風戦" : "半荘戦"}（シード ${seed}）`];
+export function playBotGame(
+  seed: number,
+  length: "tonpuu" | "hanchan",
+  players: 3 | 4 = 4,
+): string {
+  const game = new Game({ seed, length, ...(players === 3 ? { rules: { players: 3 } } : {}) });
+  const kind = `${players === 3 ? "三人麻雀 " : ""}${length === "tonpuu" ? "東風戦" : "半荘戦"}`;
+  const lines = [`${kind}（シード ${seed}）`];
   for (;;) {
     const round = game.round;
     playRoundWithBots(round);

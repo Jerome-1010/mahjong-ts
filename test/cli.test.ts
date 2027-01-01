@@ -110,3 +110,14 @@ describe("コマンドラインの三人麻雀", () => {
     expect(r.output).toContain("抜きドラ 1翻");
   });
 });
+
+describe("三人麻雀の観戦", () => {
+  it("play --sanma で3人の東風戦を最後まで打つ", () => {
+    const r = runCli(["play", "--seed", "2", "--tonpuu", "--sanma"]);
+    expect(r.code).toBe(0);
+    expect(r.output).toContain("三人麻雀 東風戦");
+    expect(r.output).toContain("3位");
+    expect(r.output).not.toContain("4位");
+    expect(r.output).not.toContain("北家");
+  });
+});

@@ -14,8 +14,8 @@ export type AbortiveDrawKind =
 
 export interface RuleConfig {
   /**
-   * 人数。既定: 4。3 にすると三人麻雀の点数計算になる（萬子の2〜8を使わない、チーなし、
-   * 1萬のドラ表示で9萬がドラ、北抜きドラ）。局の進行（Round・Game）は4人だけに対応。
+   * 人数。既定: 4。3 にすると三人麻雀になる（萬子の2〜8を使わない108枚、チーなし、
+   * 1萬のドラ表示で9萬がドラ、北抜きドラ、四風連打・四家立直・三家和なし）。
    */
   readonly players: 3 | 4;
   /**
@@ -73,7 +73,7 @@ export interface RuleConfig {
   readonly ippatsu: boolean;
   /** 流し満貫を採用するか。既定: true */
   readonly nagashiMangan: boolean;
-  /** 流局時のノーテン罰符の合計点。既定: 3000 */
+  /** 流局時のノーテン罰符の合計点。既定: 3000（三人麻雀では2000） */
   readonly notenPenaltyTotal: number;
   /** 途中流局（九種九牌・四風連打・四槓散了・四家立直）を採用するか。既定: true */
   readonly abortiveDraws: boolean;
@@ -156,10 +156,12 @@ export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman
  * 支払いが端数にならないよう、本場の点は3の倍数、ノーテン罰符は6の倍数でなければ例外を投げる。
  */
 export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
-  // 三人麻雀では5萬を使わないので、赤5萬の既定は0枚
-  const sanmaRed = overrides.players === 3 ? { m: 0 } : {};
+  // 三人麻雀では5萬を使わないので赤5萬の既定は0枚、ノーテン罰符の既定は合計2000点
+  const sanma = overrides.players === 3;
+  const sanmaRed = sanma ? { m: 0 } : {};
   const rules: RuleConfig = {
     ...DEFAULT_RULES,
+    ...(sanma ? { notenPenaltyTotal: 2000 } : {}),
     ...overrides,
     redFives: { ...DEFAULT_RULES.redFives, ...sanmaRed, ...overrides.redFives },
     doubleYakuman: { ...DEFAULT_RULES.doubleYakuman, ...overrides.doubleYakuman },
@@ -167,9 +169,12 @@ export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
   if (!Number.isInteger(rules.honbaPoints / 3) || rules.honbaPoints < 0) {
     throw new MahjongError("honbaPoints は0以上の3の倍数にしてください（ツモで3人が等分するため）");
   }
-  if (!Number.isInteger(rules.notenPenaltyTotal / 6) || rules.notenPenaltyTotal < 0) {
+  const penaltyUnit = rules.players === 3 ? 2 : 6;
+  if (!Number.isInteger(rules.notenPenaltyTotal / penaltyUnit) || rules.notenPenaltyTotal < 0) {
     throw new MahjongError(
-      "notenPenaltyTotal は0以上の6の倍数にしてください（1〜3人で等分するため）",
+      rules.players === 3
+        ? "notenPenaltyTotal は0以上の2の倍数にしてください（1〜2人で等分するため）"
+        : "notenPenaltyTotal は0以上の6の倍数にしてください（1〜3人で等分するため）",
     );
   }
   for (const s of ["m", "p", "s"] as const) {

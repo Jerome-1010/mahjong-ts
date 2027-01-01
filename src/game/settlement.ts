@@ -7,26 +7,36 @@ import type { RuleConfig } from "../rules.js";
 import { calculatePayment } from "../score.js";
 import { EAST, type Wind } from "../tile.js";
 
-/** 席の番号（0〜3）。起家が 0 で、反時計回り（下家方向）に 1, 2, 3。 */
+/** 席の番号（0〜3）。起家が 0 で、反時計回り（下家方向）に 1, 2, 3。三人麻雀では 0〜2。 */
 export type Seat = 0 | 1 | 2 | 3;
+
+/** 人数。 */
+export type PlayerCount = 3 | 4;
 
 export const SEATS: readonly Seat[] = [0, 1, 2, 3];
 
-/** 4人分の点数の増減。 */
-export type Deltas = [number, number, number, number];
+const SEATS_3: readonly Seat[] = [0, 1, 2];
 
-export function zeroDeltas(): Deltas {
-  return [0, 0, 0, 0];
+/** 人数に応じた席の一覧。 */
+export function seatsOf(players: PlayerCount = 4): readonly Seat[] {
+  return players === 3 ? SEATS_3 : SEATS;
+}
+
+/** 各席の点数の増減（人数分）。 */
+export type Deltas = number[];
+
+export function zeroDeltas(players: PlayerCount = 4): Deltas {
+  return new Array<number>(players).fill(0);
 }
 
 /** 親の席から見た各席の自風。 */
-export function seatWindOf(seat: Seat, dealer: Seat): Wind {
-  return (EAST + ((seat - dealer + 4) % 4)) as Wind;
+export function seatWindOf(seat: Seat, dealer: Seat, players: PlayerCount = 4): Wind {
+  return (EAST + ((seat - dealer + players) % players)) as Wind;
 }
 
 /** 下家（次の席）。 */
-export function nextSeat(seat: Seat): Seat {
-  return ((seat + 1) % 4) as Seat;
+export function nextSeat(seat: Seat, players: PlayerCount = 4): Seat {
+  return ((seat + 1) % players) as Seat;
 }
 
 export interface WinEntry {
@@ -86,7 +96,7 @@ function settlePart(deltas: Deltas, part: PartInput): void {
       deltas[loser] -= ron;
     }
   } else {
-    for (const s of SEATS) {
+    for (const s of seatsOf(rules.players)) {
       if (s === winner) continue;
       const pay = s === dealer ? (payment.tsumoFromDealer ?? 0) : (payment.tsumoFromNonDealer ?? 0);
       deltas[pao ?? s] -= pay;
@@ -103,13 +113,14 @@ export function settleWin(input: WinSettlementInput): Deltas {
   const { wins, loser, dealer, rules } = input;
   if (wins.length === 0) throw new MahjongError("和了者がいません");
   if (loser === undefined && wins.length !== 1) throw new MahjongError("ツモ和了は1人だけです");
-  const deltas = zeroDeltas();
+  const n = rules.players;
+  const deltas = zeroDeltas(n);
 
   // 放銃者の下家から順に並べる（最初の和了者が本場・供託を受け取る）
   const ordered =
     loser === undefined
       ? [...wins]
-      : [...wins].sort((a, b) => ((a.winner - loser + 4) % 4) - ((b.winner - loser + 4) % 4));
+      : [...wins].sort((a, b) => ((a.winner - loser + n) % n) - ((b.winner - loser + n) % n));
 
   ordered.forEach((w, index) => {
     const first = index === 0;
@@ -139,12 +150,13 @@ export function settleWin(input: WinSettlementInput): Deltas {
  * 聴牌者が1〜3人のとき、ノーテン者が合計 `notenPenaltyTotal` を聴牌者に均等に払う。
  */
 export function settleExhaustiveDraw(tenpai: readonly boolean[], rules: RuleConfig): Deltas {
-  const deltas = zeroDeltas();
-  const count = tenpai.filter(Boolean).length;
-  if (count === 0 || count === 4) return deltas;
+  const n = rules.players;
+  const deltas = zeroDeltas(n);
+  const count = tenpai.slice(0, n).filter(Boolean).length;
+  if (count === 0 || count === n) return deltas;
   const gain = rules.notenPenaltyTotal / count;
-  const loss = rules.notenPenaltyTotal / (4 - count);
-  for (const s of SEATS) deltas[s] = tenpai[s] ? gain : -loss;
+  const loss = rules.notenPenaltyTotal / (n - count);
+  for (const s of seatsOf(n)) deltas[s] = tenpai[s] ? gain : -loss;
   return deltas;
 }
 
@@ -158,7 +170,7 @@ export function settleNagashiMangan(
   rules: RuleConfig,
   honba = 0,
 ): Deltas {
-  const deltas = zeroDeltas();
+  const deltas = zeroDeltas(rules.players);
   for (const w of winners) {
     const d = settleWin({
       wins: [{ winner: w, base: 2000 }],
@@ -167,7 +179,7 @@ export function settleNagashiMangan(
       riichiSticks: 0,
       rules,
     });
-    for (const s of SEATS) deltas[s] += d[s];
+    for (const s of seatsOf(rules.players)) deltas[s] = (deltas[s] ?? 0) + (d[s] ?? 0);
   }
   return deltas;
 }
@@ -197,6 +209,7 @@ export function nextRound(
   info: RoundInfo,
   outcome: RoundOutcome,
   riichiSticksAfter: number,
+  players: PlayerCount = 4,
 ): RoundInfo & { readonly dealerRepeats: boolean } {
   let repeat: boolean;
   let honba: number;
@@ -217,7 +230,7 @@ export function nextRound(
   if (repeat) {
     return { ...info, honba, riichiSticks: riichiSticksAfter, dealerRepeats: true };
   }
-  const dealer = nextSeat(info.dealer);
+  const dealer = nextSeat(info.dealer, players);
   const roundWind =
     dealer === 0 ? ((EAST + ((info.roundWind - EAST + 1) % 4)) as Wind) : info.roundWind;
   return { roundWind, dealer, honba, riichiSticks: riichiSticksAfter, dealerRepeats: false };
@@ -234,32 +247,35 @@ export interface FinalScoreOptions {
   readonly returnPoints?: number;
   /** 配給原点。既定: 25000 */
   readonly startingPoints?: number;
-  /** 順位ウマ（1位から4位、千点単位）。既定: [20, 10, -10, -20] */
-  readonly uma?: readonly [number, number, number, number];
+  /** 順位ウマ（1位から順に、千点単位）。既定: 4人なら [20, 10, -10, -20]、3人なら [20, 0, -20] */
+  readonly uma?: readonly number[];
 }
 
 export interface FinalScore {
   readonly seat: Seat;
   readonly points: number;
-  /** 順位（1〜4）。 */
+  /** 順位（1〜人数）。 */
   readonly rank: number;
   /** ウマ・オカ込みの最終スコア（千点単位、小数第1位まで）。 */
   readonly score: number;
 }
 
 /**
- * 終局時の順位とウマ・オカ込みのスコアを求める。
+ * 終局時の順位とウマ・オカ込みのスコアを求める。人数は points の長さ（3か4）で決まる。
  * 同点の場合は起家に近い席を上位とする。
  */
 export function finalScores(
   points: readonly number[],
   options: FinalScoreOptions = {},
 ): FinalScore[] {
+  const n: PlayerCount = points.length === 3 ? 3 : 4;
   const returnPoints = options.returnPoints ?? 30000;
   const startingPoints = options.startingPoints ?? 25000;
-  const uma = options.uma ?? [20, 10, -10, -20];
-  const oka = ((returnPoints - startingPoints) * 4) / 1000;
-  const order = SEATS.slice().sort((a, b) => (points[b] ?? 0) - (points[a] ?? 0) || a - b);
+  const uma = options.uma ?? (n === 3 ? [20, 0, -20] : [20, 10, -10, -20]);
+  const oka = ((returnPoints - startingPoints) * n) / 1000;
+  const order = seatsOf(n)
+    .slice()
+    .sort((a, b) => (points[b] ?? 0) - (points[a] ?? 0) || a - b);
   const results = order.map((seat, i) => {
     const p = points[seat] ?? 0;
     const base = (p - returnPoints) / 1000;
