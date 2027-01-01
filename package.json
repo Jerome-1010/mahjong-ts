@@ -4,6 +4,24 @@
   "description": "日本のリーチ麻雀のルール（和了判定・向聴数・役・符・点数計算）を TypeScript で再現するライブラリ",
   "type": "module",
   "license": "MIT",
+  "keywords": [
+    "mahjong",
+    "riichi",
+    "麻雀",
+    "リーチ麻雀",
+    "shanten",
+    "scoring",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jerome-1010/mahjong-ts.git"
+  },
+  "homepage": "https://github.com/Jerome-1010/mahjong-ts#readme",
+  "bugs": {
+    "url": "https://github.com/Jerome-1010/mahjong-ts/issues"
+  },
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
@@ -13,13 +31,16 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "src",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
@@ -28,7 +49,8 @@
     "coverage": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm run test",
     "bench": "vitest bench --run",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run check"
   },
   "engines": {
     "node": ">=20"

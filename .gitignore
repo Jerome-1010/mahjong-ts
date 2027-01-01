@@ -6,3 +6,4 @@ coverage/
 *.swp
 .env
 .DS_Store
+*.tgz

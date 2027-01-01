@@ -31,5 +31,6 @@ Deno の雛形から、Node + TypeScript で一から作り直した最初の版
 ### 開発
 
 - Vitest のテスト（乱数手牌による検算、ボット対局のストレステストを含む）、カバレッジの基準、ベンチマーク
-- GitHub Actions で型検査・lint・テスト・ビルド
+- GitHub Actions で型検査・lint・テスト・ビルドと、`npm pack` した包みを入れて動かす確認
+- npm 公開に向けて package.json を整理（`exports`・`files`・`repository` など。まだ公開していない）
 - 迷ったことリスト（[docs/QUESTIONS.md](docs/QUESTIONS.md)）

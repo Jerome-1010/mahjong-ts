@@ -34,3 +34,14 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # npm に公開したときと同じ形（npm pack）で入れて、読み込みとコマンドが動くか確かめる
+      - name: Package smoke test
+        run: |
+          npm pack
+          mkdir -p "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          npm init -y > /dev/null
+          npm install "$GITHUB_WORKSPACE"/mahjong-ts-*.tgz
+          node --input-type=module -e 'import { calculateScore, parseHand, parseTile, SOUTH, EAST } from "mahjong-ts"; const r = calculateScore(parseHand("123m456p789s1122z"), { winTile: parseTile("2z"), tsumo: false, seatWind: SOUTH, roundWind: EAST }); if (r.summary !== "40符1翻 1300") process.exit(1);'
+          npx mahjong-ts score 123m456p789s1122z 2z

@@ -56,7 +56,7 @@ calculateScore(hand, ctx, rules)
 `Round` が1局の状態をすべて持ちます。外から呼べるのは、その場面で許される操作だけです。
 
 - **場面（phase）**: `draw`（ツモ待ち）→ `discard`（打牌待ち）→ `afterDiscard`（鳴き・ロン待ち）→ … → `ended`。加槓・暗槓の後は `afterKakan`（槍槓待ち）を挟む。
-- **操作**: `draw` / `discard` / `tsumo` / `ankan` / `kakan` / `kita`（三人麻雀）/ `kyuushuKyuuhai` / `ron` / `pon` / `chi` / `minkan` / `pass`。公開メソッドは操作を記録してから、中身の `*Impl` を呼ぶ。失敗した操作は記録しない。
+- **操作**: `draw` / `discard` / `tsumo` / `ankan` / `kakan` / `kita`（三人麻雀）/ `kyuushuKyuuhai` / `ron` / `pon` / `chi` / `minkan` / `pass`。公開メソッドは中身の `*Impl` を呼び、成功したときだけ操作を記録する。
 - **記録**: `events` は牌譜（起きたこと）、`actions` は操作の列。`toRecord()` は開始時の状態と操作の列を JSON にし、`Round.replay()` は同じ局を作り直す。
 - **誰が鳴くかの裁定**は呼び出し側の仕事。`availableCalls()` が各席のできることを返すので、ボットや画面がロン > ポン・カン > チーの順に選ぶ。
 - **精算**は `settlement.ts` の純粋関数（`settleWin`・`settleExhaustiveDraw`・`settleNagashiMangan`）に任せ、次の局の場風・親・本場は `nextRound` で求める。
