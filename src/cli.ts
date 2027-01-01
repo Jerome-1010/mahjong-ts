@@ -6,7 +6,9 @@ import { parseArgs } from "node:util";
 import { calculateScore } from "./calculate.js";
 import type { WinContext } from "./context.js";
 import { MahjongError } from "./errors.js";
-import { formatScore, formatShanten } from "./format.js";
+import { formatRoundResult, formatScore, formatShanten } from "./format.js";
+import { playRoundWithBots } from "./game/bot.js";
+import { Game } from "./game/game.js";
 import { parseHand } from "./hand.js";
 import type { RuleOverrides } from "./rules.js";
 import { EAST, parseTile, parseTiles, SOUTH, WINDS, type Wind } from "./tile.js";
@@ -14,6 +16,7 @@ import { EAST, parseTile, parseTiles, SOUTH, WINDS, type Wind } from "./tile.js"
 export const USAGE = `使い方:
   mahjong-ts score <手牌> <和了牌> [オプション]   点数を計算する
   mahjong-ts shanten <手牌>                      向聴数・待ち・打牌候補を表示する
+  mahjong-ts play [--seed <数>] [--tonpuu]       ボット4人の対局を観戦する
 
 手牌の例: "123m456p789s11z [555z]"（[ ] は副露、( ) は暗槓、{ } は加槓）
 
@@ -93,6 +96,8 @@ export function runCli(args: readonly string[]): CliResult {
         kiriage: { type: "boolean" },
         "no-kuitan": { type: "boolean" },
         help: { type: "boolean", short: "h" },
+        seed: { type: "string" },
+        tonpuu: { type: "boolean" },
       },
     });
     const [command, ...rest] = positionals;
@@ -101,6 +106,10 @@ export function runCli(args: readonly string[]): CliResult {
     if (command === "shanten") {
       if (rest.length !== 1) return { code: 1, output: USAGE };
       return { code: 0, output: formatShanten(parseHand(rest[0] as string)) };
+    }
+    if (command === "play") {
+      const seed = values.seed === undefined ? Date.now() : parseCount(values.seed, "シード");
+      return { code: 0, output: playBotGame(seed, values.tonpuu ? "tonpuu" : "hanchan") };
     }
     if (command === "score") {
       if (rest.length !== 2) return { code: 1, output: USAGE };
@@ -133,4 +142,25 @@ export function runCli(args: readonly string[]): CliResult {
     const message = e instanceof Error ? e.message : String(e);
     return { code: 1, output: `エラー: ${message}` };
   }
+}
+
+/** ボット4人で1回対局し、局ごとの結果と最終順位を文字列にする。 */
+export function playBotGame(seed: number, length: "tonpuu" | "hanchan"): string {
+  const game = new Game({ seed, length });
+  const lines = [`${length === "tonpuu" ? "東風戦" : "半荘戦"}（シード ${seed}）`];
+  for (;;) {
+    const round = game.round;
+    playRoundWithBots(round);
+    const result = round.result;
+    if (!result) throw new MahjongError("局が終わりませんでした");
+    lines.push(formatRoundResult(round.info, result));
+    if (!game.advance()) break;
+  }
+  lines.push("", "最終結果:");
+  const final = [...game.finalResult()].sort((a, b) => a.rank - b.rank);
+  for (const f of final) {
+    const score = f.score > 0 ? `+${f.score.toFixed(1)}` : f.score.toFixed(1);
+    lines.push(`  ${f.rank}位 P${f.seat + 1} ${f.points}点 (${score})`);
+  }
+  return lines.join("\n");
 }

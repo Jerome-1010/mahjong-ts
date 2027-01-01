@@ -210,6 +210,21 @@ export function tileName(t: Tile | TileKind): string {
   return `${red ? "赤" : ""}${KANJI_NUMBERS[numberOf(kind) - 1]}${SUIT_NAMES[suit]}`;
 }
 
+const HONOR_UNICODE = [0x1f000, 0x1f001, 0x1f002, 0x1f003, 0x1f006, 0x1f005, 0x1f004];
+const SUIT_UNICODE_BASE: Record<Exclude<Suit, "z">, number> = {
+  m: 0x1f007,
+  s: 0x1f010,
+  p: 0x1f019,
+};
+
+/** Unicode の麻雀牌の文字（例: 🀇）。赤ドラの区別はない。 */
+export function tileToUnicode(t: Tile | TileKind): string {
+  const kind = typeof t === "number" ? t : t.kind;
+  if (isHonor(kind)) return String.fromCodePoint(HONOR_UNICODE[kind - EAST] as number);
+  const suit = suitOf(kind) as Exclude<Suit, "z">;
+  return String.fromCodePoint(SUIT_UNICODE_BASE[suit] + numberOf(kind) - 1);
+}
+
 /** 牌の配列を種類ごとの枚数（長さ34の配列）に変換する。 */
 export function toCounts(tiles: readonly (Tile | TileKind)[]): number[] {
   const counts = new Array<number>(TILE_KIND_COUNT).fill(0);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { formatScore, formatShanten, parseHand } from "../src/index.js";
+import { formatScore, formatShanten, parseHand, parseTile, tileToUnicode } from "../src/index.js";
 import { calc } from "./helpers.js";
 
 describe("コマンドライン", () => {
@@ -72,5 +72,33 @@ describe("文字列への整形", () => {
 
   it("聴牌していない手には待ちを表示しない", () => {
     expect(formatShanten(parseHand("123m456p789s1123z"))).not.toContain("待ち");
+  });
+});
+
+describe("ボット対局の観戦", () => {
+  it("同じシードなら同じ結果になり、最終結果を表示する", () => {
+    const a = runCli(["play", "--seed", "3"]);
+    const b = runCli(["play", "--seed", "3"]);
+    expect(a.code).toBe(0);
+    expect(a.output).toBe(b.output);
+    expect(a.output).toContain("最終結果");
+    expect(a.output).toContain("東1局 0本場");
+  });
+
+  it("東風戦", () => {
+    const r = runCli(["play", "--seed", "8", "--tonpuu"]);
+    expect(r.output).toContain("東風戦");
+    expect(r.output).not.toContain("南2局");
+  });
+});
+
+describe("Unicode の牌", () => {
+  it("萬子・筒子・索子・字牌", () => {
+    expect(tileToUnicode(parseTile("1m"))).toBe("🀇");
+    expect(tileToUnicode(parseTile("9p"))).toBe("🀡");
+    expect(tileToUnicode(parseTile("5s"))).toBe("🀔");
+    expect(tileToUnicode(parseTile("1z"))).toBe("🀀");
+    expect(tileToUnicode(parseTile("5z"))).toBe("🀆");
+    expect(tileToUnicode(parseTile("7z"))).toBe("🀄");
   });
 });

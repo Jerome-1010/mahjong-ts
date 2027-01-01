@@ -3,10 +3,12 @@
  */
 
 import type { ScoreOutcome } from "./calculate.js";
+import type { RoundResult } from "./game/round.js";
+import { type RoundInfo, roundName, type Seat, seatWindOf } from "./game/settlement.js";
 import { type Hand, handToString } from "./hand.js";
 import type { WaitType } from "./interpret.js";
 import { analyzeDiscards, calculateShanten, getWaits } from "./shanten.js";
-import { kindToString, tileName } from "./tile.js";
+import { kindToString, tileName, type Wind } from "./tile.js";
 
 const WAIT_NAMES: Record<WaitType, string> = {
   ryanmen: "両面",
@@ -75,4 +77,57 @@ export function formatShanten(hand: Hand): string {
     }
   }
   return lines.join("\n");
+}
+
+const WIND_NAMES = ["東", "南", "西", "北"];
+
+function seatLabel(seat: Seat, dealer: Seat): string {
+  const wind = seatWindOf(seat, dealer) as Wind;
+  return `P${seat + 1}(${WIND_NAMES[wind - 27]}家)`;
+}
+
+const ABORTIVE_NAMES: Record<string, string> = {
+  kyuushuKyuuhai: "九種九牌",
+  suufonRenda: "四風連打",
+  suukaikan: "四槓散了",
+  suuchaRiichi: "四家立直",
+  sanchahou: "三家和",
+};
+
+/** 1局の結果を1〜数行の文字列にする。 */
+export function formatRoundResult(info: RoundInfo, result: RoundResult): string {
+  const head = `${roundName(info)} ${info.honba}本場`;
+  const deltas = result.deltas
+    .map((d, s) =>
+      d === 0 ? null : `${seatLabel(s as Seat, info.dealer)} ${d > 0 ? "+" : ""}${d}`,
+    )
+    .filter((x) => x !== null)
+    .join(" / ");
+  switch (result.type) {
+    case "tsumo":
+    case "ron": {
+      const lines = result.wins.map((w) => {
+        const how =
+          result.type === "tsumo"
+            ? "ツモ"
+            : `ロン（放銃 ${seatLabel(result.loser as Seat, info.dealer)}）`;
+        const yaku = w.score.yaku.map((y) => y.name).join("・");
+        const dora = w.score.dora.dora + w.score.dora.uraDora + w.score.dora.redFives;
+        return `${head}: ${seatLabel(w.seat, info.dealer)} ${how} ${yaku}${dora > 0 ? `・ドラ${dora}` : ""} ${w.score.summary}`;
+      });
+      return `${lines.join("\n")}\n  ${deltas}`;
+    }
+    case "exhaustiveDraw": {
+      const tenpai = result.tenpai
+        .map((t, s) => (t ? seatLabel(s as Seat, info.dealer) : null))
+        .filter((x) => x !== null);
+      const nagashi =
+        result.nagashiMangan.length > 0
+          ? ` 流し満貫: ${result.nagashiMangan.map((s) => seatLabel(s, info.dealer)).join("・")}`
+          : "";
+      return `${head}: 流局（聴牌: ${tenpai.length > 0 ? tenpai.join("・") : "なし"}）${nagashi}${deltas ? `\n  ${deltas}` : ""}`;
+    }
+    case "abortiveDraw":
+      return `${head}: 途中流局（${ABORTIVE_NAMES[result.reason] ?? result.reason}）`;
+  }
 }
