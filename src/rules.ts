@@ -68,6 +68,12 @@ export interface RuleConfig {
   readonly paoSuukantsu: boolean;
   /** 国士無双に限り、暗槓に対する槍槓を認めるか。既定: true */
   readonly kokushiAnkanChankan: boolean;
+  /** ダブロンの本場: "first" は放銃者の下家に近い1人だけ（上家取り）、"all" は全員が受け取る。既定: "first" */
+  readonly multipleRonHonba: "first" | "all";
+  /** 流し満貫に本場を加えるか。既定: false */
+  readonly nagashiManganHonba: boolean;
+  /** 流し満貫が出た局でもノーテン罰符を精算するか。既定: false */
+  readonly nagashiManganWithNotenPenalty: boolean;
 }
 
 export const DEFAULT_RULES: RuleConfig = {
@@ -101,6 +107,9 @@ export const DEFAULT_RULES: RuleConfig = {
   pao: true,
   paoSuukantsu: false,
   kokushiAnkanChankan: true,
+  multipleRonHonba: "first",
+  nagashiManganHonba: false,
+  nagashiManganWithNotenPenalty: false,
 };
 
 export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman">> & {

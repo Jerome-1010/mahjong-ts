@@ -114,7 +114,7 @@ export function settleWin(input: WinSettlementInput): Deltas {
   ordered.forEach((w, index) => {
     const first = index === 0;
     const common = { winner: w.winner, loser, dealer, rules };
-    const honba = first ? input.honba : 0;
+    const honba = first || rules.multipleRonHonba === "all" ? input.honba : 0;
     const sticks = first ? input.riichiSticks : 0;
     const paoBase = w.pao === undefined ? 0 : Math.min(w.paoBase ?? w.base, w.base);
     if (w.pao !== undefined && paoBase > 0 && paoBase < w.base) {
@@ -149,20 +149,21 @@ export function settleExhaustiveDraw(tenpai: readonly boolean[], rules: RuleConf
 }
 
 /**
- * 流し満貫を精算する。満貫のツモと同じ支払い（本場は加えない）。
+ * 流し満貫を精算する。満貫のツモと同じ支払い（本場はルールの nagashiManganHonba が true のときだけ加える）。
  * 複数人が同時に成立した場合はそれぞれ精算する。
  */
 export function settleNagashiMangan(
   winners: readonly Seat[],
   dealer: Seat,
   rules: RuleConfig,
+  honba = 0,
 ): Deltas {
   const deltas = zeroDeltas();
   for (const w of winners) {
     const d = settleWin({
       wins: [{ winner: w, base: 2000 }],
       dealer,
-      honba: 0,
+      honba: rules.nagashiManganHonba ? honba : 0,
       riichiSticks: 0,
       rules,
     });

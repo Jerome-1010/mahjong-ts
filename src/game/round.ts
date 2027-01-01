@@ -954,10 +954,14 @@ export class Round {
           return ds.length > 0 && ds.every((d) => !d.called && YAOCHU_KINDS.includes(d.tile.kind));
         })
       : [];
-    const deltas =
-      nagashi.length > 0
-        ? settleNagashiMangan(nagashi, this.dealer, this.rules)
-        : settleExhaustiveDraw(tenpai, this.rules);
+    const deltas = zeroDeltas();
+    const add = (d: Deltas) => {
+      for (const s of SEATS) deltas[s] += d[s];
+    };
+    if (nagashi.length > 0) add(settleNagashiMangan(nagashi, this.dealer, this.rules, this.honba));
+    if (nagashi.length === 0 || this.rules.nagashiManganWithNotenPenalty) {
+      add(settleExhaustiveDraw(tenpai, this.rules));
+    }
     this.applyDeltas(deltas);
     const outcome: RoundOutcome = {
       type: "exhaustiveDraw",

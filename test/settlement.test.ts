@@ -4,6 +4,7 @@ import {
   EAST,
   finalScores,
   nextRound,
+  resolveRules,
   roundName,
   SOUTH,
   seatWindOf,
@@ -78,6 +79,22 @@ describe("和了の精算", () => {
     });
     // 席0の下家は席1
     expect(d).toEqual([-9300, 2300, 0, 8000]);
+  });
+
+  it("ダブロンで全員が本場を受け取るルール", () => {
+    const d = settleWin({
+      wins: [
+        { winner: 3, base: 2000 },
+        { winner: 1, base: 240 },
+      ],
+      loser: 0,
+      dealer: 2,
+      honba: 1,
+      riichiSticks: 1,
+      rules: resolveRules({ multipleRonHonba: "all" }),
+    });
+    // 本場300は2人とも、供託は上家取り
+    expect(d).toEqual([-9600, 2300, 0, 8300]);
   });
 
   it("包（ツモ）は包の人が全額払う", () => {
@@ -173,6 +190,10 @@ describe("流局の精算", () => {
   it("流し満貫は満貫ツモと同じ支払い", () => {
     expect(settleNagashiMangan([1], 0, rules)).toEqual([-4000, 8000, -2000, -2000]);
     expect(settleNagashiMangan([0], 0, rules)).toEqual([12000, -4000, -4000, -4000]);
+    // 本場を加えるルール
+    const withHonba = resolveRules({ nagashiManganHonba: true });
+    expect(settleNagashiMangan([0], 0, withHonba, 2)).toEqual([12600, -4200, -4200, -4200]);
+    expect(settleNagashiMangan([0], 0, rules, 2)).toEqual([12000, -4000, -4000, -4000]);
   });
 });
 
