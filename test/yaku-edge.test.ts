@@ -232,3 +232,29 @@ describe("大車輪（ローカル役満）", () => {
     expect(r.yaku.some((y) => y.yakuman > 0)).toBe(false);
   });
 });
+
+describe("役と符の見直しで確かめた例", () => {
+  it("幺九牌の暗槓と嶺上開花: 32符＋ツモ2符＋場風の雀頭2符で60符", () => {
+    const r = win("(1111m) 234p567s11z45p", "3p", { tsumo: true, rinshan: true });
+    expect(yakuIds(r)).toEqual(["menzenTsumo", "rinshan"]);
+    expect(r.fu).toBe(60);
+    expect(r.payment.label).toBe("1000-2000");
+  });
+
+  it("三連刻の形は三暗刻で数える方が高い", () => {
+    const r = win("222333444m678s5s", "5s");
+    expect(yakuIds(r)).toEqual(["sanankou", "tanyao"]);
+    expect(r.fu).toBe(50);
+  });
+
+  it("混老頭と七対子は複合して25符4翻", () => {
+    const r = win("1199m1199p11s22z3z", "3z");
+    expect(yakuIds(r)).toEqual(["chiitoitsu", "honroutou"]);
+    expect(r.payment.total).toBe(6400);
+  });
+
+  it("二盃口と平和は複合する", () => {
+    const r = win("22334455m66p778p", "8p", { riichi: true });
+    expect(yakuIds(r)).toEqual(["pinfu", "riichi", "ryanpeikou", "tanyao"]);
+  });
+});
