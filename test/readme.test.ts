@@ -111,6 +111,6 @@ describe("README の例", () => {
     expect(play).toContain(
       "東1局 0本場: P2(南家) ツモ 立直・一発・門前清自摸和・平和・ドラ1 5翻 満貫 2000-4000",
     );
-    expect(play).toContain("1位 P2 34000点 (+44.0)");
+    expect(play).toContain("1位 P2 34000点 (+24.0)");
   });
 });

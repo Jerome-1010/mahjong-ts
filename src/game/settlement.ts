@@ -3,7 +3,7 @@
  */
 
 import { MahjongError } from "../errors.ts";
-import type { RuleConfig } from "../rules.ts";
+import { gameDefaults, type RuleConfig, type RulePresetName } from "../rules.ts";
 import { calculatePayment } from "../score.ts";
 import { EAST, type Wind } from "../tile.ts";
 
@@ -244,11 +244,13 @@ export function roundName(info: Pick<RoundInfo, "roundWind" | "dealer">): string
 }
 
 export interface FinalScoreOptions {
-  /** 返し点（原点）。既定: 30000 */
+  /** ルールの組。省いた項目の既定値をここから取る。既定: "majsoul" */
+  readonly preset?: RulePresetName;
+  /** 返し点。既定: 雀魂は配給原点と同じ（オカなし）、天鳳は 30000（3人は40000） */
   readonly returnPoints?: number;
-  /** 配給原点。既定: 25000 */
+  /** 配給原点。既定: 25000（3人は35000） */
   readonly startingPoints?: number;
-  /** 順位ウマ（1位から順に、千点単位）。既定: 4人なら [20, 10, -10, -20]、3人なら [20, 0, -20] */
+  /** 順位ウマ（1位から順に、千点単位）。既定: 雀魂は [15, 5, -5, -15]（3人は [15, 0, -15]） */
   readonly uma?: readonly number[];
 }
 
@@ -270,9 +272,10 @@ export function finalScores(
   options: FinalScoreOptions = {},
 ): FinalScore[] {
   const n: PlayerCount = points.length === 3 ? 3 : 4;
-  const returnPoints = options.returnPoints ?? 30000;
-  const startingPoints = options.startingPoints ?? 25000;
-  const uma = options.uma ?? (n === 3 ? [20, 0, -20] : [20, 10, -10, -20]);
+  const defaults = gameDefaults(options.preset ?? "majsoul", n);
+  const returnPoints = options.returnPoints ?? defaults.returnPoints;
+  const startingPoints = options.startingPoints ?? defaults.startingPoints;
+  const uma = options.uma ?? defaults.uma;
   const oka = ((returnPoints - startingPoints) * n) / 1000;
   const order = seatsOf(n)
     .slice()

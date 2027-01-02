@@ -1222,7 +1222,11 @@ export class Round {
       wins: wins.map((w) => ({
         winner: w.seat,
         base: basePoints(w.score.han, w.score.fu, w.score.yakuman, this.rules).base,
-        ...(w.pao !== undefined ? { pao: w.pao, paoBase: 8000 * (w.paoYakuman ?? 1) } : {}),
+        ...(w.pao !== undefined
+          ? this.rules.paoScope === "all"
+            ? { pao: w.pao }
+            : { pao: w.pao, paoBase: 8000 * (w.paoYakuman ?? 1) }
+          : {}),
       })),
       ...(loser !== undefined ? { loser } : {}),
       dealer: this.dealer,

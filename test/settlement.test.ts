@@ -251,11 +251,20 @@ describe("局の進行", () => {
 });
 
 describe("終局のスコア", () => {
-  it("ウマとオカを加える", () => {
+  it("既定（雀魂）はオカなし、ウマ 5-15", () => {
     const r = finalScores([45000, 25000, 20000, 10000]);
     expect(r.map((x) => x.rank)).toEqual([1, 2, 3, 4]);
-    expect(r.map((x) => x.score)).toEqual([55, 5, -20, -40]);
+    expect(r.map((x) => x.score)).toEqual([35, 5, -10, -30]);
     expect(r.reduce((a, b) => a + b.score, 0)).toBe(0);
+  });
+
+  it("天鳳のルールは30000点返しのオカとウマ 10-20", () => {
+    const r = finalScores([45000, 25000, 20000, 10000], { preset: "tenhou" });
+    expect(r.map((x) => x.score)).toEqual([55, 5, -20, -40]);
+    expect(finalScores([45000, 35000, 25000], { preset: "tenhou" }).map((x) => x.score)).toEqual([
+      40, -5, -35,
+    ]);
+    expect(finalScores([45000, 35000, 25000]).map((x) => x.score)).toEqual([25, 0, -25]);
   });
 
   it("同点は起家に近い方が上位", () => {

@@ -3,7 +3,7 @@
  */
 
 import { MahjongError } from "../errors.ts";
-import type { RuleOverrides } from "../rules.ts";
+import { type GameDefaults, gameDefaults, type RuleOverrides } from "../rules.ts";
 import { EAST } from "../tile.ts";
 import { Round, type RoundRecord, type RoundResult } from "./round.ts";
 import {
@@ -20,11 +20,22 @@ export interface GameOptions {
   readonly rules?: RuleOverrides;
   /** 東風戦か半荘戦か。既定: "hanchan" */
   readonly length?: "tonpuu" | "hanchan";
-  /** 配給原点。既定: 25000（三人麻雀は35000） */
+  /** 配給原点。既定: 25000（三人麻雀は35000）。雀魂・天鳳とも同じ */
   readonly startingPoints?: number;
-  /** 返し点。既定: 30000（三人麻雀は40000） */
+  /**
+   * 返し点（オカの計算に使う）。既定: 配給原点と同じでオカなし（雀魂）。
+   * 天鳳のルール（`rules.preset: "tenhou"`）では 30000（三人麻雀は40000）
+   */
   readonly returnPoints?: number;
-  /** 順位ウマ（千点単位、1位から順に）。既定: [20, 10, -10, -20]（三人麻雀は [20, 0, -20]） */
+  /**
+   * 延長戦（西入・南入）を終える点数で、延長ありのアガリ止めにも使う。
+   * 既定: 30000（三人麻雀は40000）。雀魂・天鳳とも同じ
+   */
+  readonly targetPoints?: number;
+  /**
+   * 順位ウマ（千点単位、1位から順に）。既定: [15, 5, -5, -15]（三人麻雀は [15, 0, -15]。雀魂）。
+   * 天鳳のルールでは [20, 10, -10, -20]（三人麻雀は [20, 0, -20]）
+   */
   readonly uma?: readonly number[];
   /** 誰かの持ち点が0点未満になったら終局する（トビ）。既定: true */
   readonly bust?: boolean;
@@ -135,7 +146,7 @@ export class Game {
     return finalScores(this.scores, {
       returnPoints: this.returnPoints,
       startingPoints: this.startingPoints,
-      ...(this.options.uma ? { uma: this.options.uma } : {}),
+      uma: this.options.uma ?? this.defaults.uma,
     });
   }
 
@@ -151,12 +162,21 @@ export class Game {
     });
   }
 
+  /** ルールの組と人数で決まる持ち点と順位の既定値。 */
+  private get defaults(): GameDefaults {
+    return gameDefaults(this.options.rules?.preset ?? "majsoul", this.playerCount);
+  }
+
   private get startingPoints(): number {
-    return this.options.startingPoints ?? (this.playerCount === 3 ? 35000 : 25000);
+    return this.options.startingPoints ?? this.defaults.startingPoints;
   }
 
   private get returnPoints(): number {
-    return this.options.returnPoints ?? (this.playerCount === 3 ? 40000 : 30000);
+    return this.options.returnPoints ?? this.defaults.returnPoints;
+  }
+
+  private get targetPoints(): number {
+    return this.options.targetPoints ?? this.defaults.targetPoints;
   }
 
   /** 持ち点の高い順（同点は起家に近い順）。 */
@@ -174,6 +194,7 @@ export class Game {
       abortive: result.type === "abortiveDraw",
       length: this.length,
       returnPoints: this.returnPoints,
+      targetPoints: this.targetPoints,
       players: this.playerCount,
       bust: this.options.bust ?? true,
       extension: this.options.extension ?? true,
@@ -192,7 +213,10 @@ export interface GameOverInput {
   /** 終わった局が途中流局か。 */
   readonly abortive: boolean;
   readonly length: "tonpuu" | "hanchan";
+  /** 返し点。`targetPoints` を省いたときは延長戦を終える点数にも使う。 */
   readonly returnPoints: number;
+  /** 延長戦を終える点数（延長ありのアガリ止めにも使う）。既定: `returnPoints` */
+  readonly targetPoints?: number;
   readonly bust: boolean;
   readonly extension: boolean;
   readonly agariYame: boolean;
@@ -204,7 +228,8 @@ export interface GameOverInput {
 export function isGameOver(input: GameOverInput): boolean {
   const { scores, info, next } = input;
   if (input.bust && scores.some((s) => s < 0)) return true;
-  const someoneReached = scores.some((s) => s >= input.returnPoints);
+  const target = input.targetPoints ?? input.returnPoints;
+  const someoneReached = scores.some((s) => s >= target);
   const lastIndex = input.length === "tonpuu" ? 0 : 1;
   const current = info.roundWind - EAST;
   // 北場の次は東に戻るため、4として扱う
@@ -225,7 +250,7 @@ export function isGameOver(input: GameOverInput): boolean {
   ) {
     const dealerScore = scores[lastSeat] ?? 0;
     const top = scores.every((s, i) => i === lastSeat || s < dealerScore);
-    const enough = !input.extension || dealerScore >= input.returnPoints;
+    const enough = !input.extension || dealerScore >= target;
     if (!input.abortive && top && enough) return true;
   }
 

@@ -1,9 +1,9 @@
 /**
  * ルールの設定。
  *
- * リーチ麻雀には地域や団体ごとに細かな違いがある。既定値は現在オンライン対局で
- * 一般的な「赤あり・喰いタンあり・後付けあり」のルールに合わせている。
- * 各既定値を選んだ理由と迷った点は docs/QUESTIONS.md を参照。
+ * リーチ麻雀には地域や団体ごとに細かな違いがある。既定値は雀魂（じゃんたま）の段位戦に合わせている。
+ * `preset: "tenhou"` で天鳳の段位戦のルールにまとめて切り替えられ、個々の項目はさらに上書きできる。
+ * 各既定値を選んだ理由と出典、確かめられなかった点は docs/QUESTIONS.md を参照。
  */
 
 import { MahjongError } from "./errors.ts";
@@ -12,7 +12,12 @@ import { MahjongError } from "./errors.ts";
 export type AbortiveDrawKind =
   "kyuushuKyuuhai" | "suufonRenda" | "suukaikan" | "suuchaRiichi" | "sanchahou";
 
+/** まとめて切り替えられるルールの組。"majsoul" は雀魂の段位戦（既定）、"tenhou" は天鳳の段位戦。 */
+export type RulePresetName = "majsoul" | "tenhou";
+
 export interface RuleConfig {
+  /** 元にしたルールの組。既定: "majsoul" */
+  readonly preset: RulePresetName;
   /**
    * 人数。既定: 4。3 にすると三人麻雀になる（萬子の2〜8を使わない108枚、チーなし、
    * 1萬のドラ表示で9萬がドラ、北抜きドラ、四風連打・四家立直・三家和なし）。
@@ -63,7 +68,7 @@ export interface RuleConfig {
   readonly daisharin: "none" | "pinzu" | "allSuits";
   /** 緑一色に發が必要か。既定: false（發なしでも成立） */
   readonly ryuuiisouRequiresHatsu: boolean;
-  /** 1本場あたりの加算点（ロンの場合の合計）。既定: 300 */
+  /** 1本場あたりの加算点（ロンの場合の合計。ツモは払う人数で等分）。既定: 300（三人麻雀は200） */
   readonly honbaPoints: number;
   /** 槓ドラ・槓裏を採用するか。既定: true */
   readonly kanDora: boolean;
@@ -80,7 +85,7 @@ export interface RuleConfig {
   /** 採用しない途中流局（abortiveDraws が true のときに一部だけ外す）。既定: なし */
   readonly disabledAbortiveDraws: readonly AbortiveDrawKind[];
   /**
-   * トリプルロン（三家和）を流局にするか。既定: true（天鳳と同じ。雀魂は確かめられていない）。false なら3人とも和了。
+   * トリプルロン（三家和）を流局にするか。既定: false（雀魂と同じく3人とも和了）。天鳳は true。
    * 途中流局を採用しない設定（abortiveDraws: false など）や、頭ハネのルールでは流局にしない。
    */
   readonly sanchahouIsDraw: boolean;
@@ -101,6 +106,11 @@ export interface RuleConfig {
    * 既定: "pao"（天鳳・雀魂と同じ）
    */
   readonly paoRonHonba: "pao" | "loser";
+  /**
+   * 包のある和了に別の役満が複合したとき、包の人が払う範囲。
+   * "yakuman" は包の対象の役満の分だけ（雀魂、既定）、"all" は複合した分も含めた全額（天鳳）。
+   */
+  readonly paoScope: "yakuman" | "all";
   /** 国士無双に限り、暗槓に対する槍槓を認めるか。既定: true（雀魂と同じ。天鳳は認めない） */
   readonly kokushiAnkanChankan: boolean;
   /** ダブロンの本場: "first" は放銃者の下家に近い1人だけ（上家取り）、"all" は全員が受け取る。既定: "first" */
@@ -116,6 +126,7 @@ export interface RuleConfig {
 }
 
 export const DEFAULT_RULES: RuleConfig = {
+  preset: "majsoul",
   players: 4,
   sanmaTsumo: "tsumoLoss",
   kuitan: true,
@@ -142,7 +153,7 @@ export const DEFAULT_RULES: RuleConfig = {
   notenPenaltyTotal: 3000,
   abortiveDraws: true,
   disabledAbortiveDraws: [],
-  sanchahouIsDraw: true,
+  sanchahouIsDraw: false,
   allowMultipleRon: true,
   kuikaeForbidden: true,
   riichiMinPoints: 1000,
@@ -150,6 +161,7 @@ export const DEFAULT_RULES: RuleConfig = {
   pao: true,
   paoSuukantsu: false,
   paoRonHonba: "pao",
+  paoScope: "yakuman",
   kokushiAnkanChankan: true,
   multipleRonHonba: "first",
   nagashiManganHonba: false,
@@ -163,23 +175,116 @@ export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman
 };
 
 /**
+ * ルールの組ごとに、既定値（雀魂）から変える項目。人数で違う項目は `three` に書く。
+ * 出典は docs/QUESTIONS.md を参照。
+ */
+export const RULE_PRESETS: Record<
+  RulePresetName,
+  { readonly four: RuleOverrides; readonly three: RuleOverrides }
+> = {
+  majsoul: { four: {}, three: {} },
+  tenhou: {
+    four: {
+      doubleYakuman: {
+        kokushi13: false,
+        suuankouTanki: false,
+        junseiChuuren: false,
+        daisuushii: false,
+      },
+      kokushiAnkanChankan: false,
+      sanchahouIsDraw: true,
+      paoScope: "all",
+    },
+    three: {
+      doubleYakuman: {
+        kokushi13: false,
+        suuankouTanki: false,
+        junseiChuuren: false,
+        daisuushii: false,
+      },
+      kokushiAnkanChankan: false,
+      paoScope: "all",
+    },
+  },
+};
+
+/** 半荘・東風戦の持ち点と順位の既定値。 */
+export interface GameDefaults {
+  /** 配給原点 */
+  readonly startingPoints: number;
+  /** 返し点（オカの計算に使う。配給原点と同じならオカなし） */
+  readonly returnPoints: number;
+  /** 延長戦（西入・南入）を終える点数と、アガリ止めに要る点数 */
+  readonly targetPoints: number;
+  /** 順位ウマ（千点単位、1位から順に） */
+  readonly uma: readonly number[];
+}
+
+/** ルールの組と人数ごとの、持ち点と順位の既定値。 */
+export const GAME_PRESETS: Record<
+  RulePresetName,
+  { readonly four: GameDefaults; readonly three: GameDefaults }
+> = {
+  majsoul: {
+    four: {
+      startingPoints: 25000,
+      returnPoints: 25000,
+      targetPoints: 30000,
+      uma: [15, 5, -5, -15],
+    },
+    three: { startingPoints: 35000, returnPoints: 35000, targetPoints: 40000, uma: [15, 0, -15] },
+  },
+  tenhou: {
+    four: {
+      startingPoints: 25000,
+      returnPoints: 30000,
+      targetPoints: 30000,
+      uma: [20, 10, -10, -20],
+    },
+    three: { startingPoints: 35000, returnPoints: 40000, targetPoints: 40000, uma: [20, 0, -20] },
+  },
+};
+
+/** ルールの組と人数から、持ち点と順位の既定値を返す。 */
+export function gameDefaults(preset: RulePresetName = "majsoul", players: 3 | 4 = 4): GameDefaults {
+  const group = GAME_PRESETS[preset];
+  if (!group) throw new MahjongError(`ルールの組 ${String(preset)} はありません`);
+  return players === 3 ? group.three : group.four;
+}
+
+/**
  * 一部だけ指定した設定を既定値と合わせる。
  * 支払いが端数にならないよう、本場の点は3の倍数、ノーテン罰符は6の倍数でなければ例外を投げる。
  */
 export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
   // 三人麻雀では5萬を使わないので赤5萬の既定は0枚、ノーテン罰符の既定は合計2000点、
-  // 立直は山の残り3枚から（自分のツモがもう1回あればよい）
+  // 本場は1本200点（ツモは2人が100点ずつ）、立直は山の残り3枚から（自分のツモがもう1回あればよい）
   const sanma = overrides.players === 3;
+  const presetName = overrides.preset ?? DEFAULT_RULES.preset;
+  const presetGroup = RULE_PRESETS[presetName];
+  if (!presetGroup) throw new MahjongError(`ルールの組 ${String(presetName)} はありません`);
+  const preset = sanma ? presetGroup.three : presetGroup.four;
   const sanmaRed = sanma ? { m: 0 } : {};
   const rules: RuleConfig = {
     ...DEFAULT_RULES,
-    ...(sanma ? { notenPenaltyTotal: 2000, riichiMinRemainingTiles: 3 } : {}),
+    ...(sanma ? { notenPenaltyTotal: 2000, riichiMinRemainingTiles: 3, honbaPoints: 200 } : {}),
+    ...preset,
     ...overrides,
-    redFives: { ...DEFAULT_RULES.redFives, ...sanmaRed, ...overrides.redFives },
-    doubleYakuman: { ...DEFAULT_RULES.doubleYakuman, ...overrides.doubleYakuman },
+    preset: presetName,
+    redFives: { ...DEFAULT_RULES.redFives, ...sanmaRed, ...preset.redFives, ...overrides.redFives },
+    doubleYakuman: {
+      ...DEFAULT_RULES.doubleYakuman,
+      ...preset.doubleYakuman,
+      ...overrides.doubleYakuman,
+    },
   };
-  if (!Number.isInteger(rules.honbaPoints / 3) || rules.honbaPoints < 0) {
-    throw new MahjongError("honbaPoints は0以上の3の倍数にしてください（ツモで3人が等分するため）");
+  const honbaUnit = rules.players === 3 ? 2 : 3;
+  if (!Number.isInteger(rules.honbaPoints / honbaUnit) || rules.honbaPoints < 0) {
+    throw new MahjongError(
+      rules.players === 3
+        ? "honbaPoints は0以上の2の倍数にしてください（ツモで2人が等分するため）"
+        : "honbaPoints は0以上の3の倍数にしてください（ツモで3人が等分するため）",
+    );
   }
   const penaltyUnit = rules.players === 3 ? 2 : 6;
   if (!Number.isInteger(rules.notenPenaltyTotal / penaltyUnit) || rules.notenPenaltyTotal < 0) {

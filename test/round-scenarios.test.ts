@@ -561,10 +561,21 @@ describe("三家和", () => {
     string,
   ];
 
-  it("既定では三家和は途中流局", () => {
+  it("既定（雀魂）では三家和は3人とも和了", () => {
     const round = new Round({ wall: makeWall({ hands, draws: "4m" }) });
     drawAndDiscard(round);
     expect(round.availableCalls().filter((c) => c.ron)).toHaveLength(3);
+    const r = round.ron([1, 2, 3]);
+    if (r.type !== "ron") throw new Error("ロンのはず");
+    expect(r.wins.map((w) => w.seat)).toEqual([1, 2, 3]);
+  });
+
+  it("天鳳のルールでは三家和は途中流局", () => {
+    const round = new Round({
+      wall: makeWall({ hands, draws: "4m" }),
+      rules: { preset: "tenhou" },
+    });
+    drawAndDiscard(round);
     const r = round.ron([1, 2, 3]);
     expect(r).toMatchObject({ type: "abortiveDraw", reason: "sanchahou" });
   });

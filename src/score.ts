@@ -90,8 +90,9 @@ export function calculatePayment(base: number, opts: PaymentOptions, rules: Rule
   const honba = opts.honba ?? 0;
   const sticks = (opts.riichiSticks ?? 0) * 1000;
   const honbaTotal = honba * rules.honbaPoints;
-  const honbaEach = honbaTotal / 3;
   const payers = rules.players - 1;
+  // ツモの本場は払う人数で等分する（四人麻雀は3人、三人麻雀は2人）
+  const honbaEach = honbaTotal / payers;
   const split = rules.players === 3 && rules.sanmaTsumo === "split";
 
   if (!opts.tsumo) {

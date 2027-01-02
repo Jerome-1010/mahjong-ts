@@ -5,6 +5,7 @@
 
 - 依存ライブラリなし（実行時）
 - `strict` な TypeScript、ES Modules
+- 既定のルールは雀魂の段位戦。天鳳の段位戦にも設定一つで切り替えられる
 - Node 標準のテスト（node:test）による多数の例題テスト
 - 開発用の依存も3つだけ（TypeScript・Biome・@types/node）。pnpm で締めた設定のもとで入れる
 
@@ -80,7 +81,7 @@ node dist/bin.js play --seed 3
 # 東1局 0本場: P2(南家) ツモ 立直・一発・門前清自摸和・平和・ドラ1 5翻 満貫 2000-4000
 # …
 # 最終結果:
-#   1位 P2 34000点 (+44.0)
+#   1位 P2 34000点 (+24.0)
 ```
 
 ボット3人を相手に、ターミナルで自分も打てます。
@@ -214,7 +215,14 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 
 三人麻雀は `{ players: 3 }` で使えます（ツモ損が既定、`sanmaTsumo: "split"` で折半）。点数計算では抜いた北の枚数を `WinContext.kita` で渡します。`Round`・`Game` も3人で進行でき、北は `round.kita()` で抜きます。観戦は `node dist/bin.js play --sanma` です。
 
-既定値は天鳳・雀魂の段位戦で扱いが同じものに揃えています。2つで違うもの（ダブル役満、国士無双の暗槓への槍槓、ウマなど）と、資料で確かめられなかったものは [docs/QUESTIONS.md](docs/QUESTIONS.md) の冒頭にまとめています。設定できる項目と既定値は [`src/rules.ts`](src/rules.ts) の `RuleConfig` を参照してください。
+既定値は雀魂（じゃんたま）の段位戦に揃えています。天鳳の段位戦のルールには `preset: "tenhou"` で丸ごと切り替えられ、個々の項目はさらに上書きできます。
+
+```ts
+calculateScore(hand, ctx, { preset: "tenhou" }); // ダブル役満なし、国士無双の暗槓への槍槓なし など
+new Game({ rules: { preset: "tenhou" } }); // ウマ 10-20・30000点返しも天鳳に
+```
+
+雀魂と天鳳で違う項目と、雀魂の扱いを資料で確かめられなかった項目は [docs/QUESTIONS.md](docs/QUESTIONS.md) の冒頭にまとめています。設定できる項目と既定値は [`src/rules.ts`](src/rules.ts) の `RuleConfig` を参照してください。
 
 ## 主な関数とクラス
 
@@ -233,6 +241,7 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 | `seatsOf` / `seatWindOf` / `nextRound`                | 人数（3人・4人）に応じた席・自風・次の局              |
 | `formatScore` / `formatShanten` / `formatRoundResult` | 結果を日本語の文字列にする                            |
 | `resolveRules` / `DEFAULT_RULES`                      | ルール設定                                            |
+| `RULE_PRESETS` / `GAME_PRESETS` / `gameDefaults`      | 雀魂・天鳳のルールの組と、持ち点・ウマの既定値        |
 
 ## 牌の表記
 

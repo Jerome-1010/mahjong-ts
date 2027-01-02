@@ -180,7 +180,9 @@ describe("三人麻雀の乱数手牌", () => {
       const ron3 = calculateScore(g.hand, { ...base, tsumo: false }, { players: 3 });
       expect(ron3.ok).toBe(ron4.ok);
       if (!ron3.ok || !ron4.ok) continue;
-      expect(ron3.payment.total).toBe(ron4.payment.total);
+      // 和了点は同じ。本場は三人麻雀が1本200点、四人麻雀が300点
+      expect(ron3.payment.handPoints).toBe(ron4.payment.handPoints);
+      expect(ron4.payment.total - ron3.payment.total).toBe(base.honba * 100);
       const t4 = calculateScore(g.hand, { ...base, tsumo: true });
       const t3 = calculateScore(g.hand, { ...base, tsumo: true }, { players: 3 });
       const split = calculateScore(
