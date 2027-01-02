@@ -3,15 +3,15 @@
  */
 
 import { parseArgs } from "node:util";
-import { calculateScore } from "./calculate.js";
-import type { WinContext } from "./context.js";
-import { MahjongError } from "./errors.js";
-import { formatRoundResult, formatScore, formatShanten } from "./format.js";
-import { playRoundWithBots } from "./game/bot.js";
-import { Game } from "./game/game.js";
-import { parseHand } from "./hand.js";
-import type { RuleOverrides } from "./rules.js";
-import { EAST, parseTile, parseTiles, SOUTH, WINDS, type Wind } from "./tile.js";
+import { calculateScore } from "./calculate.ts";
+import type { WinContext } from "./context.ts";
+import { MahjongError } from "./errors.ts";
+import { formatRoundResult, formatScore, formatShanten } from "./format.ts";
+import { playRoundWithBots } from "./game/bot.ts";
+import { Game } from "./game/game.ts";
+import { parseHand } from "./hand.ts";
+import type { RuleOverrides } from "./rules.ts";
+import { EAST, parseTile, parseTiles, SOUTH, WINDS, type Wind } from "./tile.ts";
 
 export const USAGE = `使い方:
   mahjong-ts score <手牌> <和了牌> [オプション]   点数を計算する

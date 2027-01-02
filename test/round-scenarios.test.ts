@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { isYaochu, MahjongError, parseTile, Round, type Tile } from "../src/index.js";
-import { makeWall } from "./wall-helper.js";
+import { isYaochu, MahjongError, parseTile, Round, type Tile } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { makeWall } from "./wall-helper.ts";
 
 // 聴牌していない配牌（各牌の使用枚数が4枚を超えないように組んである）
 const A = "147m258p369s1234z";

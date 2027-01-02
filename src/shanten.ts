@@ -5,9 +5,9 @@
  * 0 なら聴牌、-1 なら和了形。
  */
 
-import { isAgari } from "./agari.js";
-import { allTiles, type Hand } from "./hand.js";
-import { TILE_KIND_COUNT, type Tile, type TileKind, toCounts, YAOCHU_KINDS } from "./tile.js";
+import { isAgari } from "./agari.ts";
+import { allTiles, type Hand } from "./hand.ts";
+import { TILE_KIND_COUNT, type Tile, type TileKind, toCounts, YAOCHU_KINDS } from "./tile.ts";
 
 interface Combo {
   readonly m: number;

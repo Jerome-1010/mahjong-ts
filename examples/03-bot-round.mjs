@@ -1,5 +1,5 @@
 // ボット4人で1局を打ち、結果と牌譜の件数を表示する。
-// 実行: npm run build && node examples/03-bot-round.mjs
+// 実行: pnpm run build && node examples/03-bot-round.mjs
 import { formatRoundResult, playRoundWithBots, Round } from "mahjong-ts";
 
 const round = new Round({ seed: 42 });

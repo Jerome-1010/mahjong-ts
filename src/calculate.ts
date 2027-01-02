@@ -2,11 +2,11 @@
  * 和了した手牌の役・符・翻・点数をまとめて計算する。
  */
 
-import { type AgariForm, findAgariForms } from "./agari.js";
-import type { WinContext } from "./context.js";
-import { countDora, countRedFives } from "./dora.js";
-import { MahjongError } from "./errors.js";
-import { calculateFu, type FuItem } from "./fu.js";
+import { type AgariForm, findAgariForms } from "./agari.ts";
+import type { WinContext } from "./context.ts";
+import { countDora, countRedFives } from "./dora.ts";
+import { MahjongError } from "./errors.ts";
+import { calculateFu, type FuItem } from "./fu.ts";
 import {
   addTile,
   allTiles,
@@ -15,17 +15,17 @@ import {
   handToString,
   isKan,
   isMenzen,
-} from "./hand.js";
-import { interpretForm, type WaitType } from "./interpret.js";
-import { type RuleConfig, type RuleOverrides, resolveRules } from "./rules.js";
+} from "./hand.ts";
+import { interpretForm, type WaitType } from "./interpret.ts";
+import { type RuleConfig, type RuleOverrides, resolveRules } from "./rules.ts";
 import {
   basePoints,
   calculatePayment,
   LIMIT_NAMES,
   type LimitName,
   type Payment,
-} from "./score.js";
-import { EAST, NORTH, suitOf, TILE_KIND_COUNT, type Tile, tileToString, toCounts } from "./tile.js";
+} from "./score.ts";
+import { EAST, NORTH, suitOf, TILE_KIND_COUNT, type Tile, tileToString, toCounts } from "./tile.ts";
 import {
   detectYaku,
   totalHan,
@@ -33,7 +33,7 @@ import {
   YAKU_NAMES,
   YAKU_NAMES_EN,
   type Yaku,
-} from "./yaku.js";
+} from "./yaku.ts";
 
 export interface DoraCount {
   readonly dora: number;

@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   addTile,
   mount,
@@ -9,7 +8,8 @@ import {
   shantenFromForm,
   // @ts-expect-error JavaScript のファイルなので型宣言がない
 } from "../playground/logic.js";
-import * as api from "../src/index.js";
+import * as api from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 const base = {
   hand: "34m567p22s340678s",

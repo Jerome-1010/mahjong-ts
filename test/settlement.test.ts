@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   DEFAULT_RULES,
   EAST,
@@ -12,7 +11,8 @@ import {
   settleNagashiMangan,
   settleWin,
   WEST,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 const rules = DEFAULT_RULES;
 const sum = (d: number[]) => d.reduce((a, b) => a + b, 0);

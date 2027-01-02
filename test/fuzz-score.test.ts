@@ -1,7 +1,7 @@
 /**
  * 副露を含む乱数の和了形で点数計算を試し、結果が満たすべき性質を確かめる。
  */
-import { describe, expect, it } from "vitest";
+
 import {
   calculateScore,
   createRandom,
@@ -14,7 +14,8 @@ import {
   tile,
   WINDS,
   type Wind,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 const MENZEN_ONLY = new Set([
   "riichi",

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { type GameIO, playInteractive } from "../src/index.js";
+import { type GameIO, playInteractive } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 /** 台本の入力を順に返し、尽きたら既定の入力を返す IO。 */
 function scripted(inputs: string[], fallback: string | null = "") {

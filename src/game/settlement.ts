@@ -2,10 +2,10 @@
  * 局の精算（点数の移動）と、局の進行（連荘・親流れ・本場）。
  */
 
-import { MahjongError } from "../errors.js";
-import type { RuleConfig } from "../rules.js";
-import { calculatePayment } from "../score.js";
-import { EAST, type Wind } from "../tile.js";
+import { MahjongError } from "../errors.ts";
+import type { RuleConfig } from "../rules.ts";
+import { calculatePayment } from "../score.ts";
+import { EAST, type Wind } from "../tile.ts";
 
 /** 席の番号（0〜3）。起家が 0 で、反時計回り（下家方向）に 1, 2, 3。三人麻雀では 0〜2。 */
 export type Seat = 0 | 1 | 2 | 3;

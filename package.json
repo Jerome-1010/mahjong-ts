@@ -44,25 +44,22 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "coverage": "vitest run --coverage",
-    "check": "npm run typecheck && npm run lint && npm run test",
-    "bench": "vitest bench --run",
-    "prepare": "npm run build",
-    "prepublishOnly": "npm run check",
-    "site": "npm run build && node scripts/site.mjs"
+    "test": "node --test --test-timeout=120000 \"test/**/*.test.ts\"",
+    "test:watch": "node --test --watch \"test/**/*.test.ts\"",
+    "coverage": "node --test --test-timeout=120000 --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test-coverage-exclude=src/bin.ts --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90 \"test/**/*.test.ts\"",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test",
+    "bench": "node bench/core.ts",
+    "prepare": "node --run build",
+    "prepublishOnly": "pnpm run check",
+    "site": "pnpm run build && node scripts/site.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
-    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.20.8",
-    "@vitest/coverage-v8": "^3.2.7",
-    "jsdom": "^31.3.0",
-    "typescript": "^5.9.3",
-    "vitest": "^3.2.7"
-  }
+    "typescript": "^5.9.3"
+  },
+  "packageManager": "pnpm@12.31.0+sha512.90cdfee8c65ef9820815252693b0ca14d16bb15283fb5729d82b37dc33c46f69a0dc2539c0cca8a7f737a5a1e20a351d630611ce0809504f824daa7e36f4b9d0"
 }

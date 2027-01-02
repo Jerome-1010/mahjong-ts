@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
 import {
   playRoundWithBots,
   Round,
   type RoundEvent,
   type Tile,
   tilesToString,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 function removeExact(hand: Tile[], t: Tile): void {
   let i = hand.findIndex((x) => x.kind === t.kind && x.red === t.red);

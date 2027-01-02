@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { runCli } from "./cli.js";
-import { playInteractive } from "./interactive.js";
+import { runCli } from "./cli.ts";
+import { playInteractive } from "./interactive.ts";
 
 const args = process.argv.slice(2);
 

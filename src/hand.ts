@@ -2,7 +2,7 @@
  * 手牌と副露（鳴き）の表現。
  */
 
-import { MahjongError } from "./errors.js";
+import { MahjongError } from "./errors.ts";
 import {
   isHonor,
   numberOf,
@@ -13,7 +13,7 @@ import {
   type TileKind,
   tilesToString,
   toCounts,
-} from "./tile.js";
+} from "./tile.ts";
 
 /**
  * 副露の種類。

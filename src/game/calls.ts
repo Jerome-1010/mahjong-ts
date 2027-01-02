@@ -2,7 +2,7 @@
  * 鳴き（チー）の候補や喰い替えの判定など、局の進行で使う牌の操作。
  */
 
-import { isHonor, numberOf, suitOf, type Tile, type TileKind } from "../tile.js";
+import { isHonor, numberOf, suitOf, type Tile, type TileKind } from "../tile.ts";
 
 /** 同じ牌（種類と赤の有無）を1枚ずつにまとめる。 */
 export function uniqueTiles(tiles: readonly Tile[]): Tile[] {

@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   analyzeDiscards,
   calculateShanten,
@@ -6,7 +5,8 @@ import {
   isTenpai,
   kindToString,
   parseHand,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 const sh = (s: string) => calculateShanten(parseHand(s));
 const waits = (s: string) => getWaits(parseHand(s)).map(kindToString).join(",");

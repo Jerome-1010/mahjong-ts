@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   CHUN,
   doraFromIndicator,
@@ -12,7 +11,8 @@ import {
   tileName,
   tilesToString,
   toCounts,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 describe("parseTiles", () => {
   it("MPSZ 表記を牌に変換する", () => {

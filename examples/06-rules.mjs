@@ -1,5 +1,5 @@
 // 同じ手をルールを変えて計算し、違いを比べる（切り上げ満貫・三人麻雀）。
-// 実行: npm run build && node examples/06-rules.mjs
+// 実行: pnpm run build && node examples/06-rules.mjs
 import { calculateScore, EAST, parseHand, parseTile, SOUTH } from "mahjong-ts";
 
 function score(hand, win, ctx, rules) {

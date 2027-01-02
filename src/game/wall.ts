@@ -2,8 +2,8 @@
  * 牌山の生成とシャッフル。
  */
 
-import type { RuleConfig } from "../rules.js";
-import { numberOf, TILE_KIND_COUNT, type Tile, tile } from "../tile.js";
+import type { RuleConfig } from "../rules.ts";
+import { numberOf, TILE_KIND_COUNT, type Tile, tile } from "../tile.ts";
 
 /** 0以上1未満の乱数を返す関数。 */
 export type Random = () => number;

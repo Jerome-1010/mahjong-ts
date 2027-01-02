@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   formatRoundResult,
   Game,
@@ -6,8 +5,9 @@ import {
   Round,
   resolveRules,
   settleExhaustiveDraw,
-} from "../src/index.js";
-import { makeWall } from "./wall-helper.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { makeWall } from "./wall-helper.ts";
 
 const sanma = { players: 3 } as const;
 

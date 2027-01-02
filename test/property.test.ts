@@ -2,7 +2,7 @@
  * 乱数で作った手牌を使い、計算同士の整合性を確かめるテスト。
  * 乱数は固定シードなので結果は毎回同じになる。
  */
-import { describe, expect, it } from "vitest";
+
 import {
   calculateScore,
   chiitoitsuShanten,
@@ -17,8 +17,9 @@ import {
   tile,
   WINDS,
   type Wind,
-} from "../src/index.js";
-import { referenceStandardShanten } from "./reference-shanten.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { referenceStandardShanten } from "./reference-shanten.ts";
 
 function randomCounts(rand: () => number, n: number): number[] {
   const wall: number[] = [];
@@ -183,7 +184,7 @@ describe("点数計算の整合性", () => {
 
 describe("打牌候補の受け入れ", () => {
   it("どの打牌でも、受け入れは34種すべてを試したときと一致する", async () => {
-    const { analyzeDiscards, Round, shanten } = await import("../src/index.js");
+    const { analyzeDiscards, Round, shanten } = await import("../src/index.ts");
     for (let seed = 1; seed <= 60; seed++) {
       const round = new Round({ seed });
       round.draw();

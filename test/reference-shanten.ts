@@ -1,5 +1,5 @@
 /** 以前の全探索による通常形の向聴数（テストの検算用）。 */
-import { isHonor, numberOf, TILE_KIND_COUNT } from "../src/index.js";
+import { isHonor, numberOf, TILE_KIND_COUNT } from "../src/index.ts";
 
 export function referenceStandardShanten(counts: readonly number[], meldCount = 0): number {
   const work = [...counts];

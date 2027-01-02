@@ -9,19 +9,19 @@
  * `availableCalls()` で候補を取得し、選んだ行動のメソッドを呼ぶ。
  */
 
-import { calculateScore, type ScoreResult } from "../calculate.js";
-import type { WinContext } from "../context.js";
-import { MahjongError } from "../errors.js";
-import { checkFuriten } from "../furiten.js";
-import { type Hand, isKan, isMenzen, type Meld, makeMeld, meldKind } from "../hand.js";
+import { calculateScore, type ScoreResult } from "../calculate.ts";
+import type { WinContext } from "../context.ts";
+import { MahjongError } from "../errors.ts";
+import { checkFuriten } from "../furiten.ts";
+import { type Hand, isKan, isMenzen, type Meld, makeMeld, meldKind } from "../hand.ts";
 import {
   type AbortiveDrawKind,
   type RuleConfig,
   type RuleOverrides,
   resolveRules,
-} from "../rules.js";
-import { basePoints } from "../score.js";
-import { getWaits, isTenpai } from "../shanten.js";
+} from "../rules.ts";
+import { basePoints } from "../score.ts";
+import { getWaits, isTenpai } from "../shanten.ts";
 import {
   EAST,
   isDragon,
@@ -36,8 +36,8 @@ import {
   tileToString,
   type Wind,
   YAOCHU_KINDS,
-} from "../tile.js";
-import { chiOptions, findTile, kuikaeKinds, removeOne, sameTile, uniqueTiles } from "./calls.js";
+} from "../tile.ts";
+import { chiOptions, findTile, kuikaeKinds, removeOne, sameTile, uniqueTiles } from "./calls.ts";
 import {
   type Deltas,
   nextRound,
@@ -52,8 +52,8 @@ import {
   settleNagashiMangan,
   settleWin,
   zeroDeltas,
-} from "./settlement.js";
-import { createRandom, createTileSet, type Random, shuffle } from "./wall.js";
+} from "./settlement.ts";
+import { createRandom, createTileSet, type Random, shuffle } from "./wall.ts";
 
 export type Phase =
   /** 手番の人がツモる前。 */

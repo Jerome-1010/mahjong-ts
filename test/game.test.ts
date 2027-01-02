@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   EAST,
   type GameOverInput,
@@ -9,7 +8,8 @@ import {
   SOUTH,
   WEST,
   type Wind,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 const at = (roundWind: Wind, dealer: Seat, honba = 0): RoundInfo => ({
   roundWind,

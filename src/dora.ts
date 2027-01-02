@@ -2,7 +2,7 @@
  * ドラ（表ドラ・裏ドラ・赤ドラ）の枚数を数える。
  */
 
-import { doraFromIndicator, type Tile } from "./tile.js";
+import { doraFromIndicator, type Tile } from "./tile.ts";
 
 /** ドラ表示牌の一覧（三人麻雀では players に 3 を渡す）から、手牌に含まれるドラの枚数を数える。表示牌が重なれば重複して数える。 */
 export function countDora(

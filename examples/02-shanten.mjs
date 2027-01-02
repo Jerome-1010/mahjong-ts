@@ -1,5 +1,5 @@
 // 手牌の向聴数・待ち・打牌候補を調べる。
-// 実行: npm run build && node examples/02-shanten.mjs
+// 実行: pnpm run build && node examples/02-shanten.mjs
 import { analyzeDiscards, calculateShanten, getWaits, kindToString, parseHand } from "mahjong-ts";
 
 const hand = parseHand("123m456p789s11225z");

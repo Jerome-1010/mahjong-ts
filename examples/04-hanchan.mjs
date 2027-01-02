@@ -1,5 +1,5 @@
 // ボット4人で東風戦を最後まで打ち、最終順位を表示する。
-// 実行: npm run build && node examples/04-hanchan.mjs
+// 実行: pnpm run build && node examples/04-hanchan.mjs
 import { Game, playRoundWithBots } from "mahjong-ts";
 
 const game = new Game({ length: "tonpuu", seed: 7 });

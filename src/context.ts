@@ -2,7 +2,7 @@
  * 和了時の状況（場風・自風・ツモかロンか・リーチの有無など）。
  */
 
-import type { Tile, Wind } from "./tile.js";
+import type { Tile, Wind } from "./tile.ts";
 
 export interface WinContext {
   /** 和了牌。 */

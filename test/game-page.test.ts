@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
 // @ts-expect-error JavaScript のファイルなので型宣言がない
 import { BrowserGame, mountGame } from "../playground/game.js";
-import * as api from "../src/index.js";
+import * as api from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 type Game = {
   mode: string;
@@ -123,7 +123,10 @@ class FakeElement {
   type = "";
   disabled = false;
   private listeners: Record<string, () => void> = {};
-  constructor(readonly tag: string) {}
+  readonly tag: string;
+  constructor(tag: string) {
+    this.tag = tag;
+  }
   appendChild(child: FakeElement) {
     this.children.push(child);
     return child;

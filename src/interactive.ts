@@ -4,18 +4,18 @@
  * 入出力は GameIO で差し替えられるので、テストでは入力を台本として渡せる。
  */
 
-import { formatRoundResult } from "./format.js";
+import { formatRoundResult } from "./format.ts";
 import {
   resolveCalls as applyCalls,
   botCallDecision,
   botStep,
   type CallDecision,
-} from "./game/bot.js";
-import { Game } from "./game/game.js";
-import type { Round } from "./game/round.js";
-import { roundName, type Seat, seatsOf, seatWindOf } from "./game/settlement.js";
-import { handToString, meldToString } from "./hand.js";
-import { analyzeDiscards, getWaits } from "./shanten.js";
+} from "./game/bot.ts";
+import { Game } from "./game/game.ts";
+import type { Round } from "./game/round.ts";
+import { roundName, type Seat, seatsOf, seatWindOf } from "./game/settlement.ts";
+import { handToString, meldToString } from "./hand.ts";
+import { analyzeDiscards, getWaits } from "./shanten.ts";
 import {
   kindToString,
   parseTile,
@@ -24,7 +24,7 @@ import {
   tilesToString,
   tileToString,
   type Wind,
-} from "./tile.js";
+} from "./tile.ts";
 
 export interface GameIO {
   /** 文字列を表示する。 */

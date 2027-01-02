@@ -1,6 +1,6 @@
 /** README に載せている使用例が、書いてあるとおりに動くことを確かめる。 */
-import { describe, expect, it } from "vitest";
-import { runCli } from "../src/cli.js";
+
+import { runCli } from "../src/cli.ts";
 import {
   analyzeDiscards,
   calculateScore,
@@ -16,7 +16,8 @@ import {
   Round,
   SOUTH,
   type Tile,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 describe("README の例", () => {
   it("はじめにの例", () => {

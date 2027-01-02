@@ -2,12 +2,12 @@
  * 符の計算。
  */
 
-import type { Mentsu } from "./agari.js";
-import type { WinContext } from "./context.js";
-import type { Interpretation } from "./interpret.js";
-import type { RuleConfig } from "./rules.js";
-import { isDragon, isYaochu, kindToString } from "./tile.js";
-import type { Yaku } from "./yaku.js";
+import type { Mentsu } from "./agari.ts";
+import type { WinContext } from "./context.ts";
+import type { Interpretation } from "./interpret.ts";
+import type { RuleConfig } from "./rules.ts";
+import { isDragon, isYaochu, kindToString } from "./tile.ts";
+import type { Yaku } from "./yaku.ts";
 
 export interface FuItem {
   readonly label: string;

@@ -8,9 +8,9 @@
  * フリテンでもツモ和了はできるが、ロン和了はできない。
  */
 
-import type { Hand } from "./hand.js";
-import { getWaits } from "./shanten.js";
-import type { Tile, TileKind } from "./tile.js";
+import type { Hand } from "./hand.ts";
+import { getWaits } from "./shanten.ts";
+import type { Tile, TileKind } from "./tile.ts";
 
 export type FuritenKind = "discard" | "temporary" | "riichi";
 

@@ -2,7 +2,7 @@
  * 翻・符から点数を求める。
  */
 
-import type { RuleConfig } from "./rules.js";
+import type { RuleConfig } from "./rules.ts";
 
 export type LimitName =
   "none" | "mangan" | "haneman" | "baiman" | "sanbaiman" | "kazoeYakuman" | "yakuman";

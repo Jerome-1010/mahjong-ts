@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   dangerMap,
   formatRoundResult,
@@ -6,8 +5,9 @@ import {
   playRoundWithBots,
   Round,
   type Tile,
-} from "../src/index.js";
-import { makeWall } from "./wall-helper.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { makeWall } from "./wall-helper.ts";
 
 describe("ボット", () => {
   it("多くの局を例外なく最後まで進め、点数の合計を保つ", () => {
@@ -110,7 +110,7 @@ describe("strong のボット", () => {
 
 describe("見えている牌の数え方", () => {
   it("三人麻雀で抜かれた北も見えている牌として数える", async () => {
-    const { visibleCounts, NORTH } = await import("../src/index.js");
+    const { visibleCounts, NORTH } = await import("../src/index.ts");
     for (let seed = 1; seed <= 20; seed++) {
       const round = new Round({ rules: { players: 3 }, seed });
       playRoundWithBots(round);

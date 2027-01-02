@@ -4,8 +4,8 @@
  * 点数計算ではすべての読み方を試して最も高いものを採用する。
  */
 
-import type { AgariForm, Mentsu, StandardForm } from "./agari.js";
-import { numberOf, type TileKind } from "./tile.js";
+import type { AgariForm, Mentsu, StandardForm } from "./agari.ts";
+import { numberOf, type TileKind } from "./tile.ts";
 
 /**
  * 待ちの形。

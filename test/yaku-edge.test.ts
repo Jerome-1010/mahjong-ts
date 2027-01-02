@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { basePoints, DEFAULT_RULES, EAST, SOUTH } from "../src/index.js";
-import { calc, win, yakuIds } from "./helpers.js";
+import { basePoints, DEFAULT_RULES, EAST, SOUTH } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { calc, win, yakuIds } from "./helpers.ts";
 
 describe("役の細かい条件", () => {
   it("自風の雀頭では平和にならない", () => {
@@ -286,7 +286,7 @@ describe("ミューテーションテストで見つかった抜けを埋める"
 
 describe("役の英語名", () => {
   it("すべての役に英語名があり、結果の役にも入る", async () => {
-    const { YAKU_NAMES, YAKU_NAMES_EN } = await import("../src/index.js");
+    const { YAKU_NAMES, YAKU_NAMES_EN } = await import("../src/index.ts");
     expect(Object.keys(YAKU_NAMES_EN).sort()).toEqual(Object.keys(YAKU_NAMES).sort());
     for (const name of Object.values(YAKU_NAMES_EN)) expect(name).toMatch(/^[A-Za-z0-9 ()-]+$/);
     const r = win("2233445566778p", "8p", { riichi: true });

@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   MahjongError,
   playRoundWithBots,
@@ -6,8 +5,9 @@ import {
   type RoundRecord,
   type Seat,
   type Tile,
-} from "../src/index.js";
-import { makeWall } from "./wall-helper.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { makeWall } from "./wall-helper.ts";
 
 describe("局の記録と再現", () => {
   it("JSON に保存した記録から同じ局を再現できる", () => {
@@ -65,7 +65,7 @@ describe("局の記録と再現", () => {
 
 describe("対局全体の記録", () => {
   it("各局の記録から、同じ結果の局を再現できる", async () => {
-    const { Game } = await import("../src/index.js");
+    const { Game } = await import("../src/index.ts");
     const game = new Game({ seed: 77, length: "tonpuu" });
     while (true) {
       playRoundWithBots(game.round);

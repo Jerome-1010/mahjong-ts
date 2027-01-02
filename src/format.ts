@@ -2,13 +2,13 @@
  * 計算結果を人が読める日本語の文字列にする。
  */
 
-import type { ScoreOutcome } from "./calculate.js";
-import type { RoundResult } from "./game/round.js";
-import { type RoundInfo, roundName, type Seat, seatWindOf } from "./game/settlement.js";
-import { type Hand, handToString } from "./hand.js";
-import type { WaitType } from "./interpret.js";
-import { analyzeDiscards, calculateShanten, getWaits } from "./shanten.js";
-import { kindToString, tileName, type Wind } from "./tile.js";
+import type { ScoreOutcome } from "./calculate.ts";
+import type { RoundResult } from "./game/round.ts";
+import { type RoundInfo, roundName, type Seat, seatWindOf } from "./game/settlement.ts";
+import { type Hand, handToString } from "./hand.ts";
+import type { WaitType } from "./interpret.ts";
+import { analyzeDiscards, calculateShanten, getWaits } from "./shanten.ts";
+import { kindToString, tileName, type Wind } from "./tile.ts";
 
 const WAIT_NAMES: Record<WaitType, string> = {
   ryanmen: "両面",

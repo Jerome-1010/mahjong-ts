@@ -2,10 +2,10 @@
  * 半荘・東風戦の進行。局を順に作り、終局の判定と最終スコアの計算をする。
  */
 
-import { MahjongError } from "../errors.js";
-import type { RuleOverrides } from "../rules.js";
-import { EAST } from "../tile.js";
-import { Round, type RoundRecord, type RoundResult } from "./round.js";
+import { MahjongError } from "../errors.ts";
+import type { RuleOverrides } from "../rules.ts";
+import { EAST } from "../tile.ts";
+import { Round, type RoundRecord, type RoundResult } from "./round.ts";
 import {
   type FinalScore,
   finalScores,
@@ -13,8 +13,8 @@ import {
   type RoundInfo,
   type Seat,
   seatsOf,
-} from "./settlement.js";
-import { createRandom, type Random } from "./wall.js";
+} from "./settlement.ts";
+import { createRandom, type Random } from "./wall.ts";
 
 export interface GameOptions {
   readonly rules?: RuleOverrides;

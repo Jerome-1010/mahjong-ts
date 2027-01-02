@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import * as api from "../src/index.js";
+import * as api from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 // 公開している名前が意図せず増減していないかを確かめる。
 // 名前を追加・削除したときは、この一覧と CHANGELOG.md を更新する。

@@ -8,7 +8,7 @@ import {
   type ScoreResult,
   SOUTH,
   type WinContext,
-} from "../src/index.js";
+} from "../src/index.ts";
 
 export type Options = Partial<
   Omit<WinContext, "winTile" | "doraIndicators" | "uraDoraIndicators">

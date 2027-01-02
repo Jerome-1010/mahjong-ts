@@ -2,11 +2,11 @@
  * 役の判定。
  */
 
-import type { Mentsu, StandardForm } from "./agari.js";
-import type { WinContext } from "./context.js";
-import { allTiles, type Hand, isKan, isMenzen } from "./hand.js";
-import type { Interpretation } from "./interpret.js";
-import type { RuleConfig } from "./rules.js";
+import type { Mentsu, StandardForm } from "./agari.ts";
+import type { WinContext } from "./context.ts";
+import { allTiles, type Hand, isKan, isMenzen } from "./hand.ts";
+import type { Interpretation } from "./interpret.ts";
+import type { RuleConfig } from "./rules.ts";
 import {
   CHUN,
   DRAGONS,
@@ -22,7 +22,7 @@ import {
   suitOf,
   type TileKind,
   toCounts,
-} from "./tile.js";
+} from "./tile.ts";
 
 export type YakuId =
   // 1翻

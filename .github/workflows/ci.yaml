@@ -5,43 +5,57 @@ on:
   pull_request:
   workflow_dispatch:
 
+# 既定ではリポジトリを読むことしかできないようにする（書き込みが要るジョブだけ個別に足す）
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Typecheck, Lint and Test
     runs-on: ubuntu-latest
 
+    # Action はタグではなくコミットのハッシュで固定する（タグは後から付け替えられるため）。
+    # 横のコメントは、そのハッシュが指している版
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      # pnpm の版とハッシュは package.json の packageManager から読まれる
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # キャッシュは使わない（依存は3つだけで速く、キャッシュの汚染を避けられる）
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
+          package-manager-cache: false
 
+      # ロックファイルどおりにだけ入れる（ずれていたら失敗する）
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
-        run: npm run typecheck
+        run: pnpm run typecheck
 
       - name: Lint
-        run: npm run lint
+        run: pnpm run lint
 
       - name: Test with coverage
-        run: npm run coverage
+        run: pnpm run coverage
 
       - name: Build
-        run: npm run build
+        run: pnpm run build
 
-      # npm に公開したときと同じ形（npm pack）で入れて、読み込みとコマンドが動くか確かめる
+      # npm に公開したときと同じ形（pack した包み）を、利用者と同じく npm で入れて、読み込みとコマンドが動くか確かめる
       - name: Package smoke test
         run: |
-          npm pack
+          pnpm pack
           mkdir -p "$RUNNER_TEMP/smoke"
           cd "$RUNNER_TEMP/smoke"
           npm init -y > /dev/null
-          npm install "$GITHUB_WORKSPACE"/mahjong-ts-*.tgz
+          npm install --ignore-scripts "$GITHUB_WORKSPACE"/mahjong-ts-*.tgz
           node --input-type=module -e 'import { calculateScore, parseHand, parseTile, SOUTH, EAST } from "mahjong-ts"; const r = calculateScore(parseHand("123m456p789s1122z"), { winTile: parseTile("2z"), tsumo: false, seatWind: SOUTH, roundWind: EAST }); if (r.summary !== "40符1翻 1300") process.exit(1);'
-          npx mahjong-ts score 123m456p789s1122z 2z
+          npx --no-install mahjong-ts score 123m456p789s1122z 2z

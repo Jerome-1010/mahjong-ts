@@ -1,5 +1,5 @@
 // 和了した手の役・符・点数を計算する。
-// 実行: npm run build && node examples/01-score.mjs
+// 実行: pnpm run build && node examples/01-score.mjs
 import {
   calculateScore,
   EAST,

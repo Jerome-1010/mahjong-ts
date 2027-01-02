@@ -5,20 +5,24 @@
 
 - 依存ライブラリなし（実行時）
 - `strict` な TypeScript、ES Modules
-- Vitest による多数の例題テスト
+- Node 標準のテスト（node:test）による多数の例題テスト
+- 開発用の依存も3つだけ（TypeScript・Biome・@types/node）。pnpm で締めた設定のもとで入れる
 
 ## はじめに（5分で試す）
 
 ```sh
 git clone https://github.com/Jerome-1010/mahjong-ts.git
 cd mahjong-ts
-npm install              # 依存を入れて dist/ にビルドする
+corepack enable          # package.json で決めた版の pnpm を使えるようにする（初回だけ）
+pnpm install             # 依存を入れて dist/ にビルドする
 node examples/01-score.mjs
 ```
 
+開発には Node.js 22.18 以上が要ります（テストを TypeScript のまま Node で動かすため）。ライブラリを使うだけなら Node.js 20 以上で動きます。
+
 [`examples/`](examples/) に、点数計算・向聴数・ボット対局・局の保存と再現・ルールの変更のサンプルがあります。
 
-自分のプロジェクトで使う場合は、npm には公開していないので GitHub から入れます（インストール時にビルドされます）。
+自分のプロジェクトで使う場合は、npm には公開していないので GitHub から入れます（インストール時にビルドされるので、このときは Node.js 22 以上が要ります）。
 
 ```sh
 npm install github:Jerome-1010/mahjong-ts
@@ -39,20 +43,28 @@ console.log(r.ok ? r.summary : r.message); // => "40符1翻 1300"（自風の南
 ## 使い方
 
 ```sh
-npm install
-npm test        # テスト
-npm run check   # 型チェック + Lint + テスト
-npm run build   # dist/ に出力
-npm run coverage # テストとカバレッジ（CI では網羅率が基準を下回ると失敗）
-npm run bench   # 向聴数・点数計算などの速さを測る
+pnpm install
+pnpm test          # テスト
+pnpm run check     # 型チェック + Lint + テスト
+pnpm run build     # dist/ に出力
+pnpm run coverage  # テストとカバレッジ（CI では網羅率が基準を下回ると失敗）
+pnpm bench         # 向聴数・点数計算などの速さを測る
 ```
+
+依存の乗っ取り（サプライチェーン攻撃）への守りとして、次のようにしています。
+
+- 実行時の依存は0件。開発用も TypeScript・Biome・@types/node の3つだけ
+- pnpm の設定（`pnpm-workspace.yaml`）で、依存のインストールスクリプトを動かさず、公開から3日たっていない版や、出どころの証明が以前より弱くなった版を入れない
+- pnpm 自体も `packageManager` で版とハッシュを固定し、CI はロックファイルどおりにだけ入れる
+- GitHub Actions はコミットのハッシュで固定し、権限は読み取りだけ
+- npm に公開するときはトークンを持たず、GitHub の OIDC で公開する（[docs/PUBLISHING.md](docs/PUBLISHING.md)、まだ公開していない）
 
 目安（手元の計測）: 向聴数は1回あたり約0.5マイクロ秒、14枚の手の全打牌候補は約0.17ミリ秒、点数計算は約15マイクロ秒。
 
 ### コマンドラインで試す
 
 ```sh
-npm run build
+pnpm run build
 node dist/bin.js score "34m567p22s340678s" 2m --tsumo --riichi --dora 1m
 # 立直 1翻 / 門前清自摸和 1翻 / 断幺九 1翻 / 平和 1翻 / ドラ 1翻 / 赤ドラ 1翻
 # 点数: 6翻 跳満 3000-6000
@@ -88,13 +100,13 @@ node dist/bin.js game --tonpuu
 [`playground/game.html`](playground/game.html) ではボット3人と東風戦・半荘戦を打てます（切る牌をクリックし、ツモ・立直・カン・ロン・ポン・チーはボタンで選びます。キーボード操作、打牌のヒント、待ち牌とフリテンの表示、途中の対局の保存にも対応しています）。[`playground/index.html`](playground/index.html) は手牌を入力（牌のボタンをクリックしてもよい）して、役・符の内訳と点数、向聴数を確かめられるページです。ビルドしてからリポジトリの直下でファイルを配信し、ブラウザで開きます。
 
 ```sh
-npm run build
+pnpm run build
 python3 -m http.server 8000
 # ブラウザで http://localhost:8000/playground/ （点数計算）か
 # http://localhost:8000/playground/game.html （対局）を開く
 ```
 
-GitHub Pages に置くファイル一式は `npm run site` で site/ に集まります。公開用のワークフロー（`.github/workflows/pages.yaml`）もありますが、使うには Pages を有効にする必要があります（迷ったことリストの I）。
+GitHub Pages に置くファイル一式は `pnpm run site` で site/ に集まります。公開用のワークフロー（`.github/workflows/pages.yaml`）もありますが、使うには Pages を有効にする必要があります（迷ったことリストの I）。
 
 ### 点数計算
 
@@ -277,11 +289,11 @@ src/
     settlement.ts 精算・局の進行・終局スコア
     game.ts       半荘・東風戦の進行
     bot.ts        ボット（basic / standard / strong。役が見込める鳴き、立直には現物・筋で降りる。strong は残り枚数と先読みで打牌）
-test/           Vitest のテスト（例題、点数表、乱数手牌の整合性、ボット同士の対局）
-bench/          速さの計測（npm run bench）
+test/           node:test のテスト（例題、点数表、乱数手牌の整合性、ボット同士の対局）
+bench/          速さの計測（pnpm bench）
 examples/       そのまま動かせるサンプル
 playground/     ブラウザで試せる点数計算ページと、ボットと打つ対局ページ
-docs/           迷ったことリスト（QUESTIONS.md）
+docs/           迷ったことリスト（QUESTIONS.md）・構成の説明・公開の手順
 ```
 
 ## 変更履歴

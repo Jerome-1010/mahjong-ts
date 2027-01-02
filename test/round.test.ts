@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { Round, type Seat } from "../src/index.js";
-import { makeWall } from "./wall-helper.js";
+import { Round, type Seat } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { makeWall } from "./wall-helper.ts";
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 

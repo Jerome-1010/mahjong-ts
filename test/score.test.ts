@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { EAST, SOUTH } from "../src/index.js";
-import { calc, win, yakuIds } from "./helpers.js";
+import { EAST, SOUTH } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { calc, win, yakuIds } from "./helpers.ts";
 
 describe("基本的な和了", () => {
   it("平和のみ 30符1翻 1000点", () => {

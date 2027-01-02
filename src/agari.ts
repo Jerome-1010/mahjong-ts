@@ -2,8 +2,8 @@
  * 和了形の判定と面子分解。
  */
 
-import { type Hand, isOpenMeld, type Meld, meldKind } from "./hand.js";
-import { isHonor, numberOf, TILE_KIND_COUNT, type TileKind, YAOCHU_KINDS } from "./tile.js";
+import { type Hand, isOpenMeld, type Meld, meldKind } from "./hand.ts";
+import { isHonor, numberOf, TILE_KIND_COUNT, type TileKind, YAOCHU_KINDS } from "./tile.ts";
 
 export type MentsuKind = "shuntsu" | "koutsu" | "kantsu";
 

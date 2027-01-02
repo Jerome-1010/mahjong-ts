@@ -1,5 +1,5 @@
 // 三人麻雀の東風戦をボット3人で打ち、北抜きの回数と最終順位を表示する。
-// 実行: npm run build && node examples/07-sanma.mjs
+// 実行: pnpm run build && node examples/07-sanma.mjs
 import { Game, playRoundWithBots } from "mahjong-ts";
 
 const game = new Game({ rules: { players: 3 }, length: "tonpuu", seed: 5 });

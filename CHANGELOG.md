@@ -31,8 +31,11 @@ Deno の雛形から、Node + TypeScript で一から作り直した最初の版
 
 ### 開発
 
-- Vitest のテスト（乱数手牌による検算、ボット対局のストレステストを含む）、カバレッジの基準、ベンチマーク
-- GitHub Actions で型検査・lint・テスト・ビルドと、`npm pack` した包みを入れて動かす確認
-- ブラウザのページを GitHub Pages に公開するワークフローと `npm run site`（Pages の有効化は未設定）
+- Node 標準の node:test によるテスト（乱数手牌による検算、ボット対局のストレステストを含む）、カバレッジの基準、ベンチマーク
+- 開発の道具を pnpm 12 に切り替え、依存を TypeScript・Biome・@types/node の3つに減らした（vitest・jsdom を外した）。インストールスクリプトの停止、公開から3日の待ち期間、出どころの証明の確認を設定
+- GitHub Actions で型検査・lint・テスト・ビルドと、pack した包みを npm で入れて動かす確認。Action はコミットのハッシュで固定し、権限は読み取りだけ
+- ブラウザのページを GitHub Pages に公開するワークフローと `pnpm run site`（Pages の有効化は未設定）
+- トークンなしで npm に公開するワークフロー（GitHub の OIDC、まだ使っていない）
+- 型宣言の import に `.ts` が残る（TypeScript 5.9 で読めることを確認。5.0 より前では読めないはず）
 - npm 公開に向けて package.json を整理（`exports`・`files`・`repository` など。まだ公開していない）
 - 迷ったことリスト（[docs/QUESTIONS.md](docs/QUESTIONS.md)）

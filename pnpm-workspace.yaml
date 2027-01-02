@@ -1,0 +1,20 @@
+# pnpm の設定（依存の乗っ取りへの守り）。どれも https://pnpm.io/supply-chain-security にある設定。
+
+# 公開から3日（4320分）たっていない版は使わない。条件に合う版がなければ入れずに失敗する
+minimumReleaseAge: 4320
+minimumReleaseAgeStrict: true
+
+# 以前の版より出どころの証明が弱くなった版は入れない（乗っ取られた版によくある形）
+trustPolicy: no-downgrade
+# 例外: @types/node@22 が使う undici-types@6.21.0 は2024年11月13日に同じ管理者が出した古い版で、
+# この包みが出どころの証明を付け始める前のもの。乗っ取りではないので、この1つの版だけ外す
+trustPolicyExclude:
+  - "undici-types@6.21.0"
+
+# 依存の依存が git や URL から直接入るのを拒む（既定でも有効だが明示しておく）
+blockExoticSubdeps: true
+
+# 依存のインストールスクリプトは動かさず、許可していないものがあれば失敗させる（既定でも有効）。
+# 今の依存（typescript・Biome・@types/node）はどれもスクリプトなしで動くので、許可は空のまま
+strictDepBuilds: true
+allowBuilds: {}

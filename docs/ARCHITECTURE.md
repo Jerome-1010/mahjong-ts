@@ -78,18 +78,20 @@ calculateScore(hand, ctx, rules)
 
 - `logic.js`（点数計算のページ）と `game.js`（対局のページ）は、ライブラリを引数 `api` で受け取ります。ブラウザでは `dist/index.js`、テストでは `src/index.ts` を渡せます。
 - `game.js` の `BrowserGame` は画面を持たない対局の進行役で、人の番（打牌・鳴き）か局の終わりまでボットで進めて止まります。途中の対局はシードと各局の操作の列だけで保存し、再開するときは同じシードで局を作り直して操作をやり直します。
-- `mount` / `mountGame` が画面の要素と結び付けます。テストでは jsdom（本物の DOM）と、最小限の偽の要素の両方で動かしています。
+- `mount` / `mountGame` が画面の要素と結び付けます。テストでは最小限の偽の画面要素で動かしています（本物の DOM では試していません）。
 
 ## テスト
 
-| 種類                     | ファイルの例                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| 例題・点数表             | `score.test.ts`・`score-table.test.ts`・`yaku-edge.test.ts`                                                   |
-| 乱数による性質の確認     | `property.test.ts`（向聴数を全探索と比べる）・`fuzz-score.test.ts`                                            |
-| 局の場面                 | `round-scenarios.test.ts`（牌山を組んで特定の場面を作る）                                                     |
-| ボット同士の対局         | `simulation.test.ts`・`bot.test.ts`・`sanma-round.test.ts`                                                    |
-| 記録と再現               | `replay.test.ts`・`events.test.ts`                                                                            |
-| 公開している名前の一覧   | `api.test.ts`                                                                                                 |
-| README・サンプル・ページ | `readme.test.ts`・`examples.test.ts`・`playground.test.ts`・`game-page.test.ts`・`dom-pages.test.ts`（jsdom） |
+テストは Node 標準の node:test で、TypeScript のまま動かします（Node.js 22.18 以上）。`test/harness.ts` が `describe`・`it`・`expect` を用意しています。
+
+| 種類                     | ファイルの例                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| 例題・点数表             | `score.test.ts`・`score-table.test.ts`・`yaku-edge.test.ts`                     |
+| 乱数による性質の確認     | `property.test.ts`（向聴数を全探索と比べる）・`fuzz-score.test.ts`              |
+| 局の場面                 | `round-scenarios.test.ts`（牌山を組んで特定の場面を作る）                       |
+| ボット同士の対局         | `simulation.test.ts`・`bot.test.ts`・`sanma-round.test.ts`                      |
+| 記録と再現               | `replay.test.ts`・`events.test.ts`                                              |
+| 公開している名前の一覧   | `api.test.ts`                                                                   |
+| README・サンプル・ページ | `readme.test.ts`・`examples.test.ts`・`playground.test.ts`・`game-page.test.ts` |
 
 牌山を組むテストは `test/wall-helper.ts` の `makeWall` を使います。配牌・ツモ順・王牌を表記で指定できます。

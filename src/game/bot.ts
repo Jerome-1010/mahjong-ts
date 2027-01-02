@@ -12,8 +12,8 @@
  * - 他家が立直していて自分が聴牌していなければ、現物・筋・字牌など安全な牌から切る（簡単なベタオリ）
  */
 
-import { type Hand, type Meld, makeMeld } from "../hand.js";
-import { analyzeDiscards, type DiscardOption, getWaits, shanten } from "../shanten.js";
+import { type Hand, type Meld, makeMeld } from "../hand.ts";
+import { analyzeDiscards, type DiscardOption, getWaits, shanten } from "../shanten.ts";
 import {
   doraFromIndicator,
   isDragon,
@@ -25,10 +25,10 @@ import {
   type Tile,
   type TileKind,
   toCounts,
-} from "../tile.js";
-import { kuikaeKinds } from "./calls.js";
-import type { Round } from "./round.js";
-import { type Seat, seatsOf, seatWindOf } from "./settlement.js";
+} from "../tile.ts";
+import { kuikaeKinds } from "./calls.ts";
+import type { Round } from "./round.ts";
+import { type Seat, seatsOf, seatWindOf } from "./settlement.ts";
 
 export interface BotOptions {
   /**

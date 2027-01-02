@@ -3,7 +3,7 @@
 ライブラリの使い方を、そのまま動かせる短いスクリプトで示します。利用者と同じく `mahjong-ts` を読み込むので、先にビルドしてください。
 
 ```sh
-npm run build
+pnpm run build
 node examples/01-score.mjs
 ```
 

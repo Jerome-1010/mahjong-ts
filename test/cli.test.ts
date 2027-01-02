@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { runCli } from "../src/cli.js";
-import { formatScore, formatShanten, parseHand, parseTile, tileToUnicode } from "../src/index.js";
-import { calc } from "./helpers.js";
+import { runCli } from "../src/cli.ts";
+import { formatScore, formatShanten, parseHand, parseTile, tileToUnicode } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { calc } from "./helpers.ts";
 
 describe("コマンドライン", () => {
   it("点数を計算する", () => {

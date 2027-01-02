@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   calculatePayment,
   doraFromIndicator,
@@ -6,8 +5,9 @@ import {
   NORTH,
   parseTile,
   resolveRules,
-} from "../src/index.js";
-import { calc, win } from "./helpers.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
+import { calc, win } from "./helpers.ts";
 
 const sanma = { players: 3 } as const;
 const split = { players: 3, sanmaTsumo: "split" } as const;

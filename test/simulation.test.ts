@@ -2,7 +2,7 @@
  * 簡単なボット同士で対局を最後まで進め、例外が出ないことと
  * 点数の合計が保たれることを確かめる。
  */
-import { describe, expect, it } from "vitest";
+
 import {
   analyzeDiscards,
   createRandom,
@@ -16,7 +16,8 @@ import {
   SOUTH,
   type Tile,
   WEST,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 function step(round: Round, rand: Random): void {
   switch (round.phase) {
@@ -182,7 +183,7 @@ describe("ボット同士の対局", () => {
   });
 });
 
-// STRESS=1 npm test で多数の対局を試す（通常の実行では省略）
+// STRESS=1 pnpm test で多数の対局を試す（通常の実行では省略）
 describe.skipIf(!process.env.STRESS)("多数の対局（STRESS=1 のときだけ実行）", () => {
   const count = Number(process.env.STRESS_GAMES ?? 300);
   // 1つのテストが長く止まらないよう、50局ずつに分ける

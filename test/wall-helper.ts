@@ -1,4 +1,4 @@
-import { createTileSet, DEFAULT_RULES, parseTiles, type Tile } from "../src/index.js";
+import { createTileSet, DEFAULT_RULES, parseTiles, type Tile } from "../src/index.ts";
 
 export interface WallSpec {
   /** 親から順に4人分（三人麻雀なら3人分）の配牌（各13枚）。 */

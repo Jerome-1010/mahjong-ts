@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { beforeAll, describe, expect, it } from "vitest";
+import { before, describe, expect, it } from "./harness.ts";
 
 // examples/ のスクリプトは利用者と同じく "mahjong-ts"（ビルド済みの dist）を読み込むので、先にビルドする。
 const root = new URL("..", import.meta.url).pathname;
@@ -23,8 +23,8 @@ const expected: Record<string, string[]> = {
 };
 
 describe("examples/ のスクリプトとページ一式", () => {
-  beforeAll(() => {
-    execFileSync("npm", ["run", "build"], { cwd: root, stdio: "ignore" });
+  before(() => {
+    execFileSync(process.execPath, ["--run", "build"], { cwd: root, stdio: "ignore" });
   }, 120_000);
 
   it("すべてのスクリプトに期待する出力がある", () => {

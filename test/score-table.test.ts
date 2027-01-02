@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { basePoints, calculatePayment, DEFAULT_RULES, resolveRules } from "../src/index.js";
+import { basePoints, calculatePayment, DEFAULT_RULES, resolveRules } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 function pay(han: number, fu: number, dealer: boolean, tsumo: boolean, rules = DEFAULT_RULES) {
   const bp = basePoints(han, fu, 0, rules);

@@ -14,7 +14,7 @@
  * 赤ドラは種類としては通常の5と同じで、`Tile.red` フラグで区別する。
  */
 
-import { MahjongError } from "./errors.js";
+import { MahjongError } from "./errors.ts";
 
 /** 牌の種類（0〜33）。 */
 export type TileKind = number;

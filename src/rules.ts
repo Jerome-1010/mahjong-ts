@@ -6,7 +6,7 @@
  * 各既定値を選んだ理由と迷った点は docs/QUESTIONS.md を参照。
  */
 
-import { MahjongError } from "./errors.js";
+import { MahjongError } from "./errors.ts";
 
 /** 途中流局の種類。三家和は `sanchahouIsDraw` が true のときだけ途中流局になる。 */
 export type AbortiveDrawKind =

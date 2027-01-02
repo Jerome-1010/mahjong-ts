@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   decomposeConcealed,
   findAgariForms,
@@ -8,7 +7,8 @@ import {
   parseHand,
   parseTiles,
   toCounts,
-} from "../src/index.js";
+} from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 const counts = (s: string) => toCounts(parseTiles(s));
 

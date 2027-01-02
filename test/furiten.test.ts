@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { checkFuriten, parseHand, parseTiles } from "../src/index.js";
+import { checkFuriten, parseHand, parseTiles } from "../src/index.ts";
+import { describe, expect, it } from "./harness.ts";
 
 const hand = parseHand("23m456p789s11122z"); // 1m-4m 待ち
 
