@@ -62,7 +62,7 @@ export type Phase =
   | "discard"
   /** 打牌の後（他家がロン・ポン・チー・大明槓するか、見送る）。 */
   | "afterDiscard"
-  /** 加槓の後（他家が槍槓するか、見送る）。 */
+  /** 加槓の後（他家が槍槓するか、見送る）。国士無双への暗槓と、三人麻雀の北抜きの後もこのフェーズになる。 */
   | "afterKakan"
   /** 局が終わった。 */
   | "ended";
@@ -261,7 +261,7 @@ export class Round {
   private lastDiscard: { seat: Seat; tile: Tile } | null = null;
   private kakanTile: { seat: Seat; tile: Tile } | null = null;
   /** 槍槓の対象が加槓か暗槓（国士無双のみ）か。 */
-  private chankanSource: "kakan" | "ankan" = "kakan";
+  private chankanSource: "kakan" | "ankan" | "kita" = "kakan";
   private pendingRiichi: Seat | null = null;
   private kanOwners: Seat[] = [];
   private resultValue: RoundResult | null = null;
@@ -748,6 +748,20 @@ export class Round {
     p.concealed.splice(index, 1);
     p.kita++;
     this.log.push({ type: "kita", seat, tile: t });
+    // 抜いた北にロンできる人がいれば、槍槓と同じように他家の判断を待つ（槍槓の役はつかない）
+    if (this.rules.kitaRon) {
+      this.kakanTile = { seat, tile: t };
+      this.chankanSource = "kita";
+      this.phaseValue = "afterKakan";
+      if (this.seats.some((s) => s !== seat && this.canChankan(s))) return;
+      this.kakanTile = null;
+      this.phaseValue = "discard";
+    }
+    this.completeKita();
+  }
+
+  /** ロンされなかった北抜きを成立させる（槓と同じく第一巡と一発を消し、嶺上牌を引く）。 */
+  private completeKita(): void {
     this.breakFirstTurnAndIppatsu();
     this.drawRinshan(false);
   }
@@ -810,15 +824,17 @@ export class Round {
 
   private ronImpl(seats: Seat | readonly Seat[]): RoundResult {
     const list = (Array.isArray(seats) ? seats : [seats]) as Seat[];
-    const chankan = this.phaseValue === "afterKakan";
-    if (!chankan) this.expectPhase("afterDiscard");
-    const source = chankan ? this.kakanTile : this.lastDiscard;
+    const robbing = this.phaseValue === "afterKakan";
+    if (!robbing) this.expectPhase("afterDiscard");
+    // 抜いた北へのロンには槍槓の役がつかない
+    const chankan = robbing && this.chankanSource !== "kita";
+    const source = robbing ? this.kakanTile : this.lastDiscard;
     if (!source || list.length === 0) throw new MahjongError("ロンできる牌がありません");
     if (new Set(list).size !== list.length || list.includes(source.seat)) {
       throw new MahjongError("ロンする人の指定が不正です");
     }
     const canWin = (seat: Seat) =>
-      chankan ? this.canChankan(seat) : this.canRon(seat, source.tile, false);
+      robbing ? this.canChankan(seat) : this.canRon(seat, source.tile, false);
     const invalid = list.find((seat) => !canWin(seat));
     if (invalid !== undefined) throw new MahjongError(`席${invalid}はロンできません`);
     const sanchahouDraw =
@@ -935,6 +951,10 @@ export class Round {
       this.phaseValue = "discard";
       if (this.chankanSource === "ankan") {
         this.completeAnkan();
+        return;
+      }
+      if (this.chankanSource === "kita") {
+        this.completeKita();
         return;
       }
       this.breakFirstTurnAndIppatsu();
@@ -1081,10 +1101,11 @@ export class Round {
     }
   }
 
-  /** 加槓（または国士無双に限り暗槓）に対して槍槓できるか。 */
+  /** 加槓（国士無双に限り暗槓、三人麻雀では抜いた北）に対してロンできるか。 */
   private canChankan(seat: Seat): boolean {
     if (!this.kakanTile) return false;
     const t = this.kakanTile.tile;
+    if (this.chankanSource === "kita") return this.canRon(seat, t, false);
     if (!this.canRon(seat, t, true)) return false;
     if (this.chankanSource === "kakan") return true;
     const score = this.evaluate(seat, t, false, true);

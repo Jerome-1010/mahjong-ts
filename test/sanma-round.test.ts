@@ -47,6 +47,50 @@ describe("三人麻雀の局", () => {
     expect(formatRoundResult(round.info, r)).toContain("P1(東家)");
   });
 
+  it("抜いた北にロンでき、槍槓の役はつかない（天鳳・雀魂と同じ）", () => {
+    const wall = makeWall({
+      hands: ["2233445566778s", "123p456p789p111s4z", "1199m112233567z"],
+      draws: "4z",
+    });
+    const round = new Round({ rules: sanma, wall });
+    round.draw();
+    round.kita();
+    expect(round.phase).toBe("afterKakan");
+    expect(round.availableCalls().find((c) => c.seat === 1)?.ron).toBe(true);
+    const r = round.ron(1);
+    if (r.type !== "ron") throw new Error("ロンのはず");
+    const ids = r.wins[0]?.score.yaku.map((y) => y.id) ?? [];
+    expect(ids).toContain("ittsu");
+    expect(ids).not.toContain("chankan");
+    expect(r.loser).toBe(0);
+  });
+
+  it("北へのロンを見送れば嶺上牌を引いて続き、kitaRon: false ならロンの機会はない", () => {
+    const spec = {
+      hands: ["2233445566778s", "123p456p789p111s4z", "1199m112233567z"],
+      draws: "4z",
+    } as const;
+    const round = new Round({ rules: sanma, wall: makeWall({ ...spec, hands: [...spec.hands] }) });
+    round.draw();
+    round.kita();
+    round.pass();
+    expect(round.phase).toBe("discard");
+    expect(round.playerView(0).kita).toBe(1);
+
+    const off = new Round({
+      rules: { ...sanma, kitaRon: false },
+      wall: makeWall({ ...spec, hands: [...spec.hands] }),
+    });
+    off.draw();
+    off.kita();
+    expect(off.phase).toBe("discard");
+  });
+
+  it("立直に必要な山の残りは3枚（自分のツモがもう1回ある）", () => {
+    expect(resolveRules(sanma).riichiMinRemainingTiles).toBe(3);
+    expect(resolveRules().riichiMinRemainingTiles).toBe(4);
+  });
+
   it("チーはできない", () => {
     for (let seed = 1; seed <= 30; seed++) {
       const round = new Round({ rules: sanma, seed });

@@ -87,11 +87,12 @@ function settlePart(deltas: Deltas, part: PartInput): void {
   if (loser !== undefined) {
     const ron = payment.ron ?? 0;
     if (pao !== undefined && pao !== loser) {
-      // 和了点を折半し、本場は放銃者が払う
+      // 和了点を折半し、本場は paoRonHonba に従って包の人か放銃者が払う
       const honbaPart = honba * rules.honbaPoints;
       const half = Math.ceil((ron - honbaPart) / 2 / 100) * 100;
-      deltas[pao] -= half;
-      deltas[loser] -= ron - half;
+      const paoPays = rules.paoRonHonba === "pao" ? half + honbaPart : half;
+      deltas[pao] -= paoPays;
+      deltas[loser] -= ron - paoPays;
     } else {
       deltas[loser] -= ron;
     }

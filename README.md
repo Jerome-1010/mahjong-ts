@@ -106,7 +106,13 @@ python3 -m http.server 8000
 # http://localhost:8000/playground/game.html （対局）を開く
 ```
 
-GitHub Pages に置くファイル一式は `pnpm run site` で site/ に集まります。公開用のワークフロー（`.github/workflows/pages.yaml`）もありますが、使うには Pages を有効にする必要があります（迷ったことリストの I）。
+GitHub Pages に置くファイル一式は `pnpm run site` で site/ に集まります。公開用のワークフロー（`.github/workflows/pages.yaml`）で、次の手順で公開できます（迷ったことリストの I）。
+
+1. 作り直したブランチ（プルリクエスト #1）を main に取り込む
+2. リポジトリの Settings → Pages で、Source を「GitHub Actions」にする
+3. Actions タブで「Pages」のワークフローを選び、「Run workflow」で手動で実行する
+
+公開先は https://jerome-1010.github.io/mahjong-ts/ になる見込みです。以後 main への push でも公開したいときは、リポジトリの変数 `DEPLOY_PAGES` を true にします。
 
 ### 点数計算
 
@@ -208,7 +214,7 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 
 三人麻雀は `{ players: 3 }` で使えます（ツモ損が既定、`sanmaTsumo: "split"` で折半）。点数計算では抜いた北の枚数を `WinContext.kita` で渡します。`Round`・`Game` も3人で進行でき、北は `round.kita()` で抜きます。観戦は `node dist/bin.js play --sanma` です。
 
-設定できる項目と既定値は [`src/rules.ts`](src/rules.ts) の `RuleConfig` を参照してください。
+既定値は天鳳・雀魂の段位戦で扱いが同じものに揃えています。2つで違うもの（ダブル役満、国士無双の暗槓への槍槓、ウマなど）と、資料で確かめられなかったものは [docs/QUESTIONS.md](docs/QUESTIONS.md) の冒頭にまとめています。設定できる項目と既定値は [`src/rules.ts`](src/rules.ts) の `RuleConfig` を参照してください。
 
 ## 主な関数とクラス
 
@@ -256,11 +262,11 @@ calculateScore(hand, ctx, { kiriageMangan: true, kuitan: false });
 - **符**: 副底・門前ロン・ツモ・面子・雀頭（連風牌は設定）・待ち、平和ツモ20符、七対子25符、喰い平和形30符
 - **点数**: 満貫〜三倍満、数え役満（設定）、役満の複合とダブル役満（設定）、切り上げ満貫（設定）、本場、供託
 - **ドラ**: 表ドラ・裏ドラ（立直時）・赤ドラ・槓ドラ（設定）
-- **三人麻雀**: 108枚の牌山、チーなし、北抜き（嶺上牌・抜きドラ）、ツモ損・折半、1萬→9萬のドラ、35000点持ちの対局
+- **三人麻雀**: 108枚の牌山、チーなし、北抜き（嶺上牌・抜きドラ・抜いた北へのロン）、ツモ損・折半、1萬→9萬のドラ、35000点持ちの対局
 - **フリテン**: 捨て牌フリテン、同巡内フリテン、立直後フリテン
 - **1局の進行**: 配牌、ツモ、打牌、チー・ポン・大明槓・暗槓・加槓、嶺上牌、槓ドラ、立直（持ち点・残り枚数の条件、立直後の暗槓は待ちが変わらない場合のみ）、一発、ダブル立直、喰い替え禁止、ロン（ダブロン・頭ハネ・三家和）、槍槓、海底・河底、天和・地和
 - **流局**: 荒牌流局（ノーテン罰符）、流し満貫、九種九牌、四風連打、四槓散了、四家立直
-- **精算と進行**: 本場・供託、包（大三元・大四喜）、連荘・親流れ、半荘・東風戦、トビ、西入（設定）、アガリ止め（設定）、ウマ・オカ
+- **精算と進行**: 本場・供託、包（大三元・大四喜。ロンは折半で本場は包の人）、連荘・親流れ、半荘・東風戦、トビ、西入とサドンデス（設定）、アガリ止め・聴牌止め（設定）、ウマ・オカ
 
 構成と処理の流れは [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) に、まだ対応していないもの、既定値を決めるときに迷ったことは [docs/QUESTIONS.md](docs/QUESTIONS.md)（迷ったことリスト）にまとめています。
 

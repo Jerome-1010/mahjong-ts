@@ -108,7 +108,7 @@ describe("和了の精算", () => {
     expect(d).toEqual([0, 32000, 0, -32000]);
   });
 
-  it("包（ロン）は放銃者と折半する", () => {
+  it("包（ロン）は放銃者と折半し、本場は包の人が払う（天鳳・雀魂と同じ）", () => {
     const d = settleWin({
       wins: [{ winner: 1, base: 8000, pao: 3 }],
       loser: 2,
@@ -116,6 +116,18 @@ describe("和了の精算", () => {
       honba: 1,
       riichiSticks: 0,
       rules,
+    });
+    expect(d).toEqual([0, 32300, -16000, -16300]);
+  });
+
+  it("paoRonHonba: loser なら包のロンの本場は放銃者が払う", () => {
+    const d = settleWin({
+      wins: [{ winner: 1, base: 8000, pao: 3 }],
+      loser: 2,
+      dealer: 0,
+      honba: 1,
+      riichiSticks: 0,
+      rules: resolveRules({ paoRonHonba: "loser" }),
     });
     expect(d).toEqual([0, 32300, -16300, -16000]);
   });

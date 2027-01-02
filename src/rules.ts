@@ -80,7 +80,7 @@ export interface RuleConfig {
   /** 採用しない途中流局（abortiveDraws が true のときに一部だけ外す）。既定: なし */
   readonly disabledAbortiveDraws: readonly AbortiveDrawKind[];
   /**
-   * トリプルロン（三家和）を流局にするか。既定: true（天鳳・雀魂と同じ）。false なら3人とも和了。
+   * トリプルロン（三家和）を流局にするか。既定: true（天鳳と同じ。雀魂は確かめられていない）。false なら3人とも和了。
    * 途中流局を採用しない設定（abortiveDraws: false など）や、頭ハネのルールでは流局にしない。
    */
   readonly sanchahouIsDraw: boolean;
@@ -90,13 +90,18 @@ export interface RuleConfig {
   readonly kuikaeForbidden: boolean;
   /** 立直に必要な持ち点。既定: 1000 */
   readonly riichiMinPoints: number;
-  /** 立直に必要な山の残り枚数。既定: 4（残り4枚未満では立直できない） */
+  /** 立直に必要な山の残り枚数。既定: 4（三人麻雀は3。自分のツモがもう1回ある状態。天鳳・雀魂と同じ） */
   readonly riichiMinRemainingTiles: number;
   /** 大三元・大四喜の包（責任払い）を採用するか。既定: true */
   readonly pao: boolean;
   /** 四槓子の包（4つ目の槓を大明槓させた人が責任払い）を採用するか。既定: false */
   readonly paoSuukantsu: boolean;
-  /** 国士無双に限り、暗槓に対する槍槓を認めるか。既定: true */
+  /**
+   * 包のある和了をロンしたときの本場を誰が払うか。"pao" は包の人、"loser" は放銃者。
+   * 既定: "pao"（天鳳・雀魂と同じ）
+   */
+  readonly paoRonHonba: "pao" | "loser";
+  /** 国士無双に限り、暗槓に対する槍槓を認めるか。既定: true（雀魂と同じ。天鳳は認めない） */
   readonly kokushiAnkanChankan: boolean;
   /** ダブロンの本場: "first" は放銃者の下家に近い1人だけ（上家取り）、"all" は全員が受け取る。既定: "first" */
   readonly multipleRonHonba: "first" | "all";
@@ -104,6 +109,10 @@ export interface RuleConfig {
   readonly nagashiManganHonba: boolean;
   /** 流し満貫が出た局でもノーテン罰符を精算するか。既定: false */
   readonly nagashiManganWithNotenPenalty: boolean;
+  /**
+   * 三人麻雀で、抜いた北にロンできるか（槍槓の役はつかない）。既定: true（天鳳・雀魂と同じ）
+   */
+  readonly kitaRon: boolean;
 }
 
 export const DEFAULT_RULES: RuleConfig = {
@@ -140,10 +149,12 @@ export const DEFAULT_RULES: RuleConfig = {
   riichiMinRemainingTiles: 4,
   pao: true,
   paoSuukantsu: false,
+  paoRonHonba: "pao",
   kokushiAnkanChankan: true,
   multipleRonHonba: "first",
   nagashiManganHonba: false,
   nagashiManganWithNotenPenalty: false,
+  kitaRon: true,
 };
 
 export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman">> & {
@@ -156,12 +167,13 @@ export type RuleOverrides = Partial<Omit<RuleConfig, "redFives" | "doubleYakuman
  * 支払いが端数にならないよう、本場の点は3の倍数、ノーテン罰符は6の倍数でなければ例外を投げる。
  */
 export function resolveRules(overrides: RuleOverrides = {}): RuleConfig {
-  // 三人麻雀では5萬を使わないので赤5萬の既定は0枚、ノーテン罰符の既定は合計2000点
+  // 三人麻雀では5萬を使わないので赤5萬の既定は0枚、ノーテン罰符の既定は合計2000点、
+  // 立直は山の残り3枚から（自分のツモがもう1回あればよい）
   const sanma = overrides.players === 3;
   const sanmaRed = sanma ? { m: 0 } : {};
   const rules: RuleConfig = {
     ...DEFAULT_RULES,
-    ...(sanma ? { notenPenaltyTotal: 2000 } : {}),
+    ...(sanma ? { notenPenaltyTotal: 2000, riichiMinRemainingTiles: 3 } : {}),
     ...overrides,
     redFives: { ...DEFAULT_RULES.redFives, ...sanmaRed, ...overrides.redFives },
     doubleYakuman: { ...DEFAULT_RULES.doubleYakuman, ...overrides.doubleYakuman },

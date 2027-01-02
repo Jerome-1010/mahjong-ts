@@ -59,6 +59,12 @@ describe("終局の判定", () => {
     );
   });
 
+  it("延長ありのアガリ止めは、親が返し点に達しているときだけ", () => {
+    const repeat = { ...base, next: at(SOUTH, 3, 1), agariYame: true, extension: true };
+    expect(isGameOver({ ...repeat, scores: [20000, 20000, 20000, 40000] })).toBe(true);
+    expect(isGameOver({ ...repeat, scores: [24000, 24000, 24000, 28000] })).toBe(false);
+  });
+
   it("トビで終局", () => {
     expect(
       isGameOver({

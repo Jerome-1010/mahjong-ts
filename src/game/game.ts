@@ -34,7 +34,7 @@ export interface GameOptions {
    * 延長後は誰かが返し点に達した時点で終局し、延長の最終局（西4局または南4局）で必ず終わる。
    */
   readonly extension?: boolean;
-  /** 最終局（オーラス）で親が和了・聴牌してトップなら終局にする（アガリ止め）。既定: false */
+  /** 最終局（オーラス）で親が和了・聴牌してトップなら終局にする（アガリ止め・聴牌止め）。既定: true（天鳳・雀魂と同じ） */
   readonly agariYame?: boolean;
   /** 牌山のシャッフルに使う乱数。 */
   readonly random?: Random;
@@ -177,7 +177,7 @@ export class Game {
       players: this.playerCount,
       bust: this.options.bust ?? true,
       extension: this.options.extension ?? true,
-      agariYame: this.options.agariYame ?? false,
+      agariYame: this.options.agariYame ?? true,
     });
   }
 }
@@ -214,7 +214,8 @@ export function isGameOver(input: GameOverInput): boolean {
   // 延長戦では誰かが返し点に達したら終局
   if (inExtension && someoneReached) return true;
 
-  // アガリ止め: 最終局で親が連荘し、単独トップなら終局
+  // アガリ止め: 最終局で親が連荘し、単独トップなら終局。
+  // 延長ありのときは、親が返し点に達していなければ終局の条件を満たさないので続ける
   const lastSeat = (input.players ?? 4) - 1;
   if (
     input.agariYame &&
@@ -224,7 +225,8 @@ export function isGameOver(input: GameOverInput): boolean {
   ) {
     const dealerScore = scores[lastSeat] ?? 0;
     const top = scores.every((s, i) => i === lastSeat || s < dealerScore);
-    if (!input.abortive && top) return true;
+    const enough = !input.extension || dealerScore >= input.returnPoints;
+    if (!input.abortive && top && enough) return true;
   }
 
   if (upcoming <= lastIndex) return false;
