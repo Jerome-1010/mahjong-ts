@@ -1,0 +1,57 @@
+name: Publish to npm
+
+# npm への公開（まだ使っていない。使う前に docs/PUBLISHING.md の準備が要る）。
+# npm のトークンは持たず、GitHub の OIDC による「信頼された公開（trusted publishing）」で公開する。
+# 公開するとき、npm が出どころの証明（provenance）を自動で付ける。
+# 手動で実行したときだけ動き、公開する版の番号を入力で確かめる。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 公開する版（package.json の version と同じもの。例 0.1.0）
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm に OIDC のトークンを渡すためにだけ使う
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Check version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          actual=$(node -p 'require("./package.json").version')
+          if [ "$actual" != "$INPUT_VERSION" ]; then
+            echo "package.json の version ($actual) と入力 ($INPUT_VERSION) が違います" >&2
+            exit 1
+          fi
+
+      # 公開の直前に prepublishOnly（型検査・Lint・テスト）も走る
+      - name: Build
+        run: pnpm run build
+
+      - name: Publish
+        # main 以外のブランチや、変更が残っている状態では pnpm が公開を止める
+        run: pnpm publish --access public

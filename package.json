@@ -1,0 +1,65 @@
+{
+  "name": "mahjong-ts",
+  "version": "0.1.0",
+  "description": "日本のリーチ麻雀のルール（和了判定・向聴数・役・符・点数計算）を TypeScript で再現するライブラリ",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "mahjong",
+    "riichi",
+    "麻雀",
+    "リーチ麻雀",
+    "shanten",
+    "scoring",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jerome-1010/mahjong-ts.git"
+  },
+  "homepage": "https://github.com/Jerome-1010/mahjong-ts#readme",
+  "bugs": {
+    "url": "https://github.com/Jerome-1010/mahjong-ts/issues"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "mahjong-ts": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "node --test --test-timeout=120000 \"test/**/*.test.ts\"",
+    "test:watch": "node --test --watch \"test/**/*.test.ts\"",
+    "coverage": "node --test --test-timeout=120000 --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test-coverage-exclude=src/bin.ts --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90 \"test/**/*.test.ts\"",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test",
+    "bench": "node bench/core.ts",
+    "prepare": "node --run build",
+    "prepublishOnly": "pnpm run check",
+    "site": "pnpm run build && node scripts/site.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  },
+  "packageManager": "pnpm@12.31.0+sha512.90cdfee8c65ef9820815252693b0ca14d16bb15283fb5729d82b37dc33c46f69a0dc2539c0cca8a7f737a5a1e20a351d630611ce0809504f824daa7e36f4b9d0"
+}
